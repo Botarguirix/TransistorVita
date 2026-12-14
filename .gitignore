@@ -1,0 +1,24 @@
+# Nada del juego ni del codigo decompilado sale de este equipo.
+# Codigo decompilado (solo consulta local)
+decomp/
+# Paquetes de prueba con datos del juego
+entrega/
+# Datos convertidos desde la copia del usuario, compilaciones, capturas y registros
+poc/datos/
+poc/build/
+poc/build_pc/
+poc/resultado*.txt
+/poc?/
+# Por si acaso: formatos que solo pueden venir del juego o de su conversion
+*.vta
+*.ogg
+*.bik
+*.xnb
+*.lub
+*.vpk
+*.fnt
+*.pgm
+*.bmp
+*.jpg
+*.png
+*.zip
