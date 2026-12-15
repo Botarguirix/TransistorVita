@@ -8,7 +8,7 @@ Leyenda: ✅ visto en la Vita · 🖥️ solo en PC · ⚠️ sin confirmar · �
 |---|---|---|
 | 8.1 | Menú MODS (START) con fuentes, subtítulos, tamaño de subtítulos, vista y salir; se guarda en `save/mods.ini` | ✅ pruebas 86 y 87: abre con START, cambia de fuente, de tamaño y de vista, guarda y sale del juego, a 60 fps |
 | 8.2 | Guardado al salir del mapa (`save/partida.txt`) y pantalla de fin de la v0.1 | ✅ guardado (prueba 85: 48 banderas, 121 contadores); ⚠️ la pantalla de fin no se ha capturado en la Vita |
-| 8.3 | Icono y LiveArea propios (`livearea.py`) | ✅ icono y LiveArea propia con `TRSV00001` (prueba 87). La consola conserva la LiveArea de la primera instalación: al reinstalar no cambia, ni subiendo `content-rev` (prueba 88). ⚠️ El dibujo corregido (el botón «Iniciar» tapaba el texto) solo está visto en el PC; hay que borrar la app antes de instalar |
+| 8.3 | Icono y LiveArea propios (`livearea.py`) | ✅ icono y LiveArea propia con `TRSV00001` (prueba 87). Al reinstalar, el menú de la consola sigue enseñando la LiveArea anterior (prueba 88) hasta que se reinicia: en el disco ya está la nueva (prueba 90). ⚠️ El dibujo corregido (el botón «Iniciar» tapaba el texto) solo está visto en el PC |
 | 8.4 | Convertidor de doble clic (`CONVERTIR.bat` → `poc/convertir.sh`) | 🖥️ en marcha |
 | 8.5 | Title ID propio | ✅ `TRSV00001`, decidido con el usuario; instala y arranca (prueba 87) |
 | 8.6 | Instalación desde cero en la Vita y partida a mano | ⬜ |
@@ -40,7 +40,7 @@ Leyenda: ✅ visto en la Vita · 🖥️ solo en PC · ⚠️ sin confirmar · �
 
 - Arte propio, sin nada del juego: el símbolo electrónico de un transistor sobre una rejilla oscura, en los colores del menú.
 - `icon0.png` (128×128), `bg.png` (840×500), `startup.png` (280×158) y `template.xml`, en PNG de paleta. Van en `poc/recursos/sce_sys/`.
-- **Arte del usuario (15-12-2026), el que lleva ahora el VPK:** `livearea_arte.py` adapta sus imágenes a `recursos/sce_sys_arte/`: Red de fondo, la chibi en la burbuja, la espada en «Iniciar» y la ciudad en `pic0.png` (arranque). El dibujo propio queda de reserva. Prueba 89: instala, arranca y la burbuja se ve; la LiveArea nueva solo se verá al borrar la app e instalarla otra vez.
+- **Arte del usuario (15-12-2026), el que lleva ahora el VPK:** `livearea_arte.py` adapta sus imágenes a `recursos/sce_sys_arte/`: Red de fondo, la chibi en la burbuja, la espada en «Iniciar» y la ciudad en `pic0.png` (arranque). El dibujo propio queda de reserva. Prueba 89: instala, arranca y la burbuja se ve; la LiveArea nueva salió al reiniciar la consola (prueba 90). Los botones de arriba tapaban la R final del título: se achicó al 78 % y ya se lee entero (prueba 91).
 - El VPK (unos 2 MB) lleva el ejecutable, el icono, la LiveArea y las fuentes libres con sus licencias. Ningún archivo del juego.
 
 ## 8.4 Convertidor de doble clic
