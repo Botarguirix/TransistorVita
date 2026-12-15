@@ -26,6 +26,10 @@ static void suenaEn(const char* n, float x, float y) {
     static std::unordered_map<const char*, double> ultimo; auto it = ultimo.find(n);      // un Crash que da a 5 cosas: un solo golpe (prueba 41: pico 3,3)
     if (it != ultimo.end() && relojG - it->second < .06) return; ultimo[n] = relojG; sonidoToca(n, C_EFECTO, false, v);
 }
+static std::set<uint32_t> deHuevo;      // unidades nacidas de un huevo (IsHatchedFromEgg)
+static std::string armaUlt;             // la funcion del golpe que se esta repartiendo, con su nombre en los datos (RequiredWeapon)
+static bool redIntocable = false;       // SetInvulnerable sobre Red
+static void (*trasDanoF)(int c, float fr, const std::string& arma) = nullptr;      // OnDamaged (mundo.cpp)
 static bool esSuppressor(int t) { return t >= 0 && uniTipos[t].nom.compare(0, 10, "Suppressor") == 0; }
 
 static bool uniViva(int c) { return c >= 0 && c < (int)vivas.size() && vivas[c].tipo >= 0 && cosas[c].activa && vivas[c].vida > 0 && vivas[c].fin < 0; }
@@ -79,6 +83,7 @@ static void eventosMuerte(int c) {
         if (d.tipo != "OnDestroy" && d.tipo != "OnDestroyAny") continue;
         if (std::find(d.cosasDe.begin(), d.cosasDe.end(), c) == d.cosasDe.end()) continue;
         if (d.tipo == "OnDestroy" && !d.nombres.empty()) { bool queda = false; for (int k : d.cosasDe) if (k != c && sigueViva(k)) queda = true; if (queda) continue; }
+        if (!armaVale(d, armaUlt)) continue;
         lanzaD(d, cosas[c].id);
     }
 }
@@ -116,7 +121,9 @@ static void golpe(int c, float dano, bool aturde = true, const char* arma = null
     Viva& w = vivas[c]; w.vida -= dano; w.golpe = .15f; golpesG++;
     suenaEn("SFX/Player Sounds/SlamHit", cosas[c].x, cosas[c].y);
     apunta("  combate: %s golpea a %s (%u): vida %.0f\n", arma ? arma : aturde ? "Crash()" : "Breach()", cosas[c].nombre.c_str(), cosas[c].id, std::max(0.f, w.vida));
-    for (auto& d : disp) if (d.tipo == "OnHit" && std::find(d.cosasDe.begin(), d.cosasDe.end(), c) != d.cosasDe.end()) lanzaD(d, cosas[c].id);
+    armaUlt = !arma ? (aturde ? "Slam" : "Snipe") : !strcmp(arma, "Spark()") ? "ClusterbombGP" : !strcmp(arma, "Bounce()") ? "Jumper" : arma; struct Quita { ~Quita() { armaUlt.clear(); } } quitaArma;
+    for (auto& d : disp) if (d.tipo == "OnHit" && armaVale(d, armaUlt) && std::find(d.cosasDe.begin(), d.cosasDe.end(), c) != d.cosasDe.end()) lanzaD(d, cosas[c].id);
+    if (trasDanoF) { float m = w.obs >= 0 ? obsTipos[w.obs].hp : w.tipo >= 0 ? uniTipos[w.tipo].hp : 0; if (m > 0) trasDanoF(c, std::max(0.f, w.vida) / m, armaUlt); }
     if (w.obs >= 0) { const ObsT& o = obsTipos[w.obs]; if (!o.golpe.empty()) fxPonEn(o.golpe, cosas[c].x, cosas[c].y); if (w.vida <= 0) rompe(c); return; }
     if (w.vida <= 0) { muere(c); return; }
     if (!aturde) { const UniTipo& u = uniTipos[w.tipo]; if (!u.golpe.empty()) fxPonEn(u.golpe, cosas[c].x, cosas[c].y, u.esc, u.oz); return; }
@@ -128,17 +135,19 @@ static void golpe(int c, float dano, bool aturde = true, const char* arma = null
 // ultimo aliento (lo pone turn.cpp): con la vida a LastStandHealth (1) o menos, Red se queda en 1 y Turn empieza solo
 static bool (*ultimoAliento)(float antes) = nullptr; static int alientosG = 0;
 static void danaRed(float d) {
+    if (redIntocable) return;
     float antes = redVida; redVida -= d; danoRecibido += d;
     if (redVida <= 1 && antes > 0 && ultimoAliento && ultimoAliento(antes)) { redVida = 1; alientosG++; apunta("  combate: ultimo aliento (vida %.1f -> 1)\n", antes - d); }
     static float ultimo = -1; if (redGolpe <= 0 || relojG - ultimo > .3) { ultimo = relojG; sonidoToca("SFX/Player Sounds/PlayerOnHitBeam", C_EFECTO, false, .8f); }
     redGolpe = .12f;
     if (redVida <= 0) { sobrecargas++; redVida = RED_VIDA; apunta("  combate: Red llega a 0: sobrecarga %d (vuelve con toda la vida)\n", sobrecargas); }
+    if (trasDanoF) trasDanoF(-1, redVida / RED_VIDA, "");
 }
 static void naceDe(int e) {            // la unidad nace con los grupos del huevo, y el huevo se va
     const HuevoT& h = huevoTipos[vivas[e].huevo]; int t = uniTipoDe(h.nace);
     if (t >= 0) {
         int c = nuevaCosa(h.nace, cosas[e].grupos, cosas[e].x, cosas[e].y, 1);
-        if (c >= 0) { ponUnidad(c, t); Viva& w = vivas[c]; w.iaMira = w.iaAnda = w.iaAtaca = true; w.ang = vivas[e].ang; w.aturde = 1.0f; nacidos++;
+        if (c >= 0) { ponUnidad(c, t); Viva& w = vivas[c]; w.iaMira = w.iaAnda = w.iaAtaca = true; w.ang = vivas[e].ang; w.aturde = 1.0f; nacidos++; deHuevo.insert(cosas[c].id);
             if (!uniTipos[t].nace.empty()) fxPon(uniTipos[t].nace, c, uniTipos[t].esc, uniTipos[t].oz);
             apunta("  combate: del huevo nace %s (%u)\n", h.nace.c_str(), cosas[c].id); disparaSpawn(c); }
     }

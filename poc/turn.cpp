@@ -17,7 +17,8 @@ static bool focoSi = true;                         // EnableFocus / DisableFocus
 static std::set<std::string> controlNo;            // ToggleControl: los apagados (Focus, Undo, UndoAlt, Attack1...)
 // un paso del plan: un punto del camino (arma < 0) o una accion (arma: 0 Crash, 1 Breach, 2 Spark(), 3 Blink, 4 Bounce(), 5 Mask()).
 // gastado: la barra gastada antes de este paso (para deshacer y para la interfaz)
-struct PasoPlan { V2 p; float gastado; int arma; float ang, coste; };
+// arma 6: usar la cosa 'cosa', sin coste
+struct PasoPlan { V2 p; float gastado; int arma; float ang, coste; int cosa = -1; };
 static std::vector<PasoPlan> plan; static size_t ejSig = 0;      // al ejecutar: el siguiente paso
 static V2 redFija; static float angFija, barraIni; static int turnos = 0, ataquesPlaneados = 0, deshechos = 0;
 static bool avisadaVacia = false;
@@ -63,7 +64,7 @@ static void turnoAnda(V2 a, V2 b) {
 static void turnoSalta(V2 q) { planPunto(q); }
 // cuanto puede andar el fantasma este fotograma (sin barra no se mueve)
 static float turnoLimite() { return barra > 0 ? barra / COSTE_PIXEL : 0; }
-static const char* ARMA_T[] = {"Slam", "Snipe", "ClusterbombGP", "Blink", "Jumper", "Hide"}, *CONTROL_T[] = {"Attack1", "Attack2", "Attack3", "Attack4"};
+static const char* ARMA_T[] = {"Slam", "Snipe", "ClusterbombGP", "Blink", "Jumper", "Hide", "Use"}, *CONTROL_T[] = {"Attack1", "Attack2", "Attack3", "Attack4"};
 static bool turnoAtaca(V2 p, float ang, int arma, float coste = -1) {          // una funcion al planear: la anota como accion
     if (coste < 0) coste = arma ? BREACH_COSTE : COSTE_CRASH;
     int ran = ranuraDe(ARMA_T[arma]);      // el control es el de la ranura que lleva la funcion
@@ -71,6 +72,13 @@ static bool turnoAtaca(V2 p, float ang, int arma, float coste = -1) {          /
     plan.push_back({p, gastado(), arma, ang, coste}); barra -= coste; ataquesPlaneados++;
     sonidoToca("SFX/Player Sounds/FocusAction", C_EFECTO, false);
     disparaArg("OnFocusAttack", ARMA_T[arma]); return true;      // la cabecera puede nombrar funciones
+}
+// X junto a algo usable al planear: se apunta en el plan (OnFocusUse) y se usa al pasar por ahi al ejecutar
+static bool turnoUsa(V2 p, int c) {
+    if (c < 0) return false; for (auto& s : plan) if (s.arma == 6 && s.cosa == c) return false;
+    PasoPlan q{p, gastado(), 6, 0, 0}; q.cosa = c; plan.push_back(q); sonidoToca("SFX/Player Sounds/FocusAction", C_EFECTO, false); apunta("  > Turn(): usar %u planeado\n", cosas[c].id);
+    for (auto& d : disp) if (d.tipo == "OnFocusUse" && (d.nombres.empty() || std::find(d.cosasDe.begin(), d.cosasDe.end(), c) != d.cosasDe.end())) lanzaD(d, cosas[c].id);
+    return true;
 }
 static bool turnoTiene(int arma) { for (auto& s : plan) if (s.arma == arma) return true; return false; }
 static bool turnoDeshace(V2& p) {                   // L
@@ -90,6 +98,7 @@ static float turnoPasoEj(V2& p, float dt, float vel, float& sx, float& sy, int& 
     float queda = vel * MUNDO_EJ * RED_EJ * dt;
     while (ejSig < plan.size()) {
         const PasoPlan& s = plan[ejSig];
+        if (s.arma == 6) { int c = s.cosa; ejSig++; usa(c); continue; }
         if (s.arma >= 0) { ejSig++; arma = s.arma; atacandoEj = true; atacandoT = 0; return s.ang; }
         float dx = s.p.x - p.x, dy = s.p.y - p.y, d = sqrtf(dx * dx + dy * dy);
         if (d > 0) { sx = dx / d; sy = -dy / d; }

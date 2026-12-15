@@ -8,7 +8,7 @@
 # En los valores, los espacios van como '|' (el port los devuelve al leer)
 # Herencia (InheritFrom): los atributos de la unidad se toman del primero que los tenga; las listas de IA y de armas,
 # del primero que las tenga, salvo que ClearAI / ClearWeapons digan que se sustituyen (si no, se suman las del padre).
-# Uso: python ia.py   (busca la copia en la ruta de Steam por defecto; TRANSISTOR=<carpeta Content> para otra)
+# Uso: python ia.py [salida]   (por defecto datos/hud/IA.txt; busca la copia en la ruta de Steam; TRANSISTOR=<carpeta Content> para otra)
 import os, sys, xml.etree.ElementTree as ET
 C = os.environ.get('TRANSISTOR', r'C:\Program Files (x86)\Steam\steamapps\common\Transistor\Content')
 UD = {}
@@ -57,7 +57,8 @@ def linea(pre, d):
     return pre + ''.join(' %s=%s' % (k, str(v).replace(' ', '|')) for k, v in d.items()) + '\n'
 
 os.makedirs('datos/hud', exist_ok=True)
-with open('datos/hud/IA.txt', 'w', encoding='utf-8') as o:
+SAL = sys.argv[1] if len(sys.argv) > 1 else 'datos/hud/IA.txt'
+with open(SAL, 'w', encoding='utf-8') as o:
     for n in sorted(UD):
         o.write(linea('U ' + n, atributos(n)))
         t = unaIA(n, 'TargetAI')
@@ -93,4 +94,4 @@ with open('datos/hud/IA.txt', 'w', encoding='utf-8') as o:
         r, v = mezcla(PD, n); o.write(linea('P ' + n, r))
         for x in v[:1]:
             for e in x.findall('Effect'): o.write(linea('E ' + n, e.attrib))
-print(len(UD), 'unidades en datos/hud/IA.txt')
+print(len(UD), 'unidades en', SAL)

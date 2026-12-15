@@ -111,7 +111,7 @@ static size_t vglMemFree(int) { return 0; }
 static void pcEventos();
 static void pcCaptura();
 // reloj del juego en s: con RAPIDO avanza 1/60 por fotograma (el juego corre todo lo rapido que pueda, con el mismo resultado); si no, el real
-static double pcReloj;
+static volatile double pcReloj;
 static void vglSwapBuffers(GLboolean) { pcCaptura(); static int n; if (!pcRapido || ++n % 30 == 0) SDL_GL_SwapWindow(pcVentana); else glFlush(); pcEventos(); }   // RAPIDO: el refresco frenaba; se presenta 1 de cada 30
 
 // ---- sistema ----
@@ -139,7 +139,7 @@ static void* memalign(size_t al, size_t n) { return _aligned_malloc(n, al); }
 #define SCE_O_RDONLY 1
 #define SCE_SEEK_SET 0
 #define SCE_SEEK_END 2
-static SceUID sceIoOpen(const char* r, int, int) { FILE* f = fopen(r, "rb"); if (!f) return -1; static FILE* tab[256]; static int n = 1; tab[n] = f; extern FILE** pcFich; pcFich = tab; return n++; }
+static SceUID sceIoOpen(const char* r, int, int) { FILE* f = fopen(r, "rb"); if (!f) return -1; static FILE* tab[256]; extern FILE** pcFich; pcFich = tab; int n = 1; while (n < 255 && tab[n]) n++; tab[n] = f; return n; }
 FILE** pcFich;
 static int sceIoPread(SceUID fd, void* b, SceSize n, SceOff off) { FILE* f = pcFich[fd]; fseek(f, (long)off, SEEK_SET); return (int)fread(b, 1, n, f); }
 static SceOff sceIoLseek(SceUID fd, SceOff off, int w) { FILE* f = pcFich[fd]; fseek(f, (long)off, w == SCE_SEEK_END ? SEEK_END : SEEK_SET); return ftell(f); }
@@ -148,13 +148,15 @@ static int sceIoClose(SceUID fd) { if (fd > 0 && pcFich[fd]) { fclose(pcFich[fd]
 // ---- sonido: el hilo de salida entrega bloques y espera como en la consola (sceAudioOutOutput bloquea) ----
 #define SCE_AUDIO_OUT_PORT_TYPE_BGM 1
 #define SCE_AUDIO_OUT_MODE_STEREO 1
-static SDL_AudioDeviceID pcAudio; static int pcAudioLen;
+static SDL_AudioDeviceID pcAudio; static int pcAudioLen; static volatile double pcSonReloj = -1; static bool pcSalir;
 static int sceAudioOutOpenPort(int, int len, int freq, int) {
     SDL_AudioSpec q{}, o{}; q.freq = freq; q.format = AUDIO_S16SYS; q.channels = 2; q.samples = 1024;
     pcAudio = SDL_OpenAudioDevice(nullptr, 0, &q, &o, 0); pcAudioLen = len; if (pcAudio) SDL_PauseAudioDevice(pcAudio, 0); return 1;
 }
 static int sceAudioOutOutput(int, const void* b) {
     if (!b) return 0;
+    static double pcSonado = 0; pcSonado += pcAudioLen / 48000.;
+    if (pcRapido) { pcSonReloj = pcSonado; while (pcSonado > pcReloj + .02 && !pcSalir) sceKernelDelayThread(200); pcSonado = std::max(pcSonado, pcReloj - .5); return 0; }      // RAPIDO: el sonido va con el reloj del juego
     if (!pcAudio || getenv("SINSONIDO")) { sceKernelDelayThread((unsigned)(pcAudioLen * 1000000ull / 48000)); return 0; }
     while (SDL_GetQueuedAudioSize(pcAudio) > (Uint32)pcAudioLen * 4 * 3) sceKernelDelayThread(1000);
     SDL_QueueAudio(pcAudio, b, pcAudioLen * 4); return 0;
@@ -166,7 +168,7 @@ enum { SCE_CTRL_SELECT = 1, SCE_CTRL_START = 8, SCE_CTRL_UP = 0x10, SCE_CTRL_RIG
        SCE_CTRL_LTRIGGER = 0x100, SCE_CTRL_RTRIGGER = 0x200, SCE_CTRL_TRIANGLE = 0x1000, SCE_CTRL_CIRCLE = 0x2000, SCE_CTRL_CROSS = 0x4000, SCE_CTRL_SQUARE = 0x8000 };
 #define SCE_CTRL_MODE_ANALOG_WIDE 1
 struct SceCtrlData { uint64_t timeStamp; unsigned int buttons; unsigned char lx, ly, rx, ry; };
-static bool pcSalir; static uint64_t pcInicio = pcUs();
+static uint64_t pcInicio = pcUs();
 static void pcEventos() { SDL_Event e; while (SDL_PollEvent(&e)) if (e.type == SDL_QUIT) pcSalir = true; }
 static int sceCtrlSetSamplingMode(int) { return 0; }
 static int sceCtrlPeekBufferPositive(int, SceCtrlData* c, int) {
@@ -174,7 +176,7 @@ static int sceCtrlPeekBufferPositive(int, SceCtrlData* c, int) {
     if (k[SDL_SCANCODE_LEFT]) lx = 0; if (k[SDL_SCANCODE_RIGHT]) lx = 255; if (k[SDL_SCANCODE_UP]) ly = 0; if (k[SDL_SCANCODE_DOWN]) ly = 255;
     if (k[SDL_SCANCODE_Z]) b |= SCE_CTRL_CROSS; if (k[SDL_SCANCODE_X]) b |= SCE_CTRL_CIRCLE; if (k[SDL_SCANCODE_A]) b |= SCE_CTRL_SQUARE;
     if (k[SDL_SCANCODE_S]) b |= SCE_CTRL_TRIANGLE; if (k[SDL_SCANCODE_Q]) b |= SCE_CTRL_LTRIGGER; if (k[SDL_SCANCODE_W]) b |= SCE_CTRL_RTRIGGER;
-    if (k[SDL_SCANCODE_RETURN] || pcSalir) b |= SCE_CTRL_START; if (k[SDL_SCANCODE_BACKSPACE]) b |= SCE_CTRL_SELECT;
+    if (k[SDL_SCANCODE_RETURN]) b |= SCE_CTRL_START;            // START abre el menu MODS; cerrar la ventana sale (pcSalir) if (k[SDL_SCANCODE_BACKSPACE]) b |= SCE_CTRL_SELECT;
     for (int i = 0; i < SDL_NumJoysticks(); i++) if (SDL_GameController* g = SDL_GameControllerFromInstanceID(SDL_JoystickGetDeviceInstanceID(i))) {
         static const struct { SDL_GameControllerButton s; unsigned v; } m[] = {{SDL_CONTROLLER_BUTTON_A, SCE_CTRL_CROSS}, {SDL_CONTROLLER_BUTTON_B, SCE_CTRL_CIRCLE},
             {SDL_CONTROLLER_BUTTON_X, SCE_CTRL_SQUARE}, {SDL_CONTROLLER_BUTTON_Y, SCE_CTRL_TRIANGLE}, {SDL_CONTROLLER_BUTTON_LEFTSHOULDER, SCE_CTRL_LTRIGGER},
@@ -188,8 +190,8 @@ static int sceCtrlPeekBufferPositive(int, SceCtrlData* c, int) {
     }
     // PILOTO=1: el piloto arranca solo (en la consola lo pulsa juego.sh con el agente), una vez, a los 2 s
     static bool piloto = getenv("PILOTO") != nullptr; if (piloto && pcReloj > 2) { piloto = false; b |= strcmp(getenv("PILOTO"), "demolisher") == 0 ? SCE_CTRL_SQUARE : SCE_CTRL_TRIANGLE; }      // PILOTO=demolisher: CUADRADO (prueba de la pelea final)
-    // DURACION=s: se pulsa START solo al acabar (pruebas sin mano)
-    static double dur = getenv("DURACION") ? atof(getenv("DURACION")) : 0; if (dur > 0 && pcReloj > dur) b |= SCE_CTRL_START;
+    // DURACION=s: al acabar se sale del juego (pruebas sin mano)
+    static double dur = getenv("DURACION") ? atof(getenv("DURACION")) : 0; if (dur > 0 && pcReloj > dur) pcSalir = true;
     c->buttons = b; c->lx = lx; c->ly = ly; c->rx = c->ry = 128; c->timeStamp = pcUs(); return 1;
 }
 

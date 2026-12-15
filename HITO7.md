@@ -37,13 +37,13 @@ Unidades nuevas (`Game/Units`):
 | # | Tarea | Estado |
 |---|---|---|
 | 7.1 | Piloto: seguir después de EnemyL hacia la terminal 40280, avisando de dónde se para y por qué | ✅ fases 7–10: cerradura, azotea, EnemyO y terminal |
-| 7.2 | OnUsed con el alcance de cada objeto usable (Interact Distance) y su texto de uso | ✅ alcance y `Use`; ⬜ el texto de uso |
-| 7.3 | Terminales (TerminalSequence): pantalla propia (`terminal.cpp`) con OpenMenu/SetMenuOptions/ExitMenu, GetDisplayName con {0}, votación A/B con ARRIBA/ABAJO + X, CÍRCULO para salir | ✅ prueba 69 (votación, resultados 51/49, WeatherWarmWins, terminal apagada después); ⬜ fondo e imágenes originales, sonidos de menú, la terminal de noticias (40281) |
+| 7.2 | OnUsed con el alcance de cada objeto usable (Interact Distance) y su texto de uso | ✅ alcance y `Use`; 🖥️ el texto de uso («> Pulsa X», y «> En cola» si ya está en el plan de Turn()) |
+| 7.3 | Terminales (TerminalSequence): pantalla propia (`terminal.cpp`) con OpenMenu/SetMenuOptions/ExitMenu, GetDisplayName con {0}, votación A/B con ARRIBA/ABAJO + X, CÍRCULO para salir | ✅ prueba 69 (votación, resultados 51/49, WeatherWarmWins, terminal apagada después); 🖥️ fondo con los vídeos originales, imágenes de cabecera y de noticia, marquesina, sonidos de menú y la terminal de noticias (40281) |
 | 7.4 | Emboscada de Speeder (EnemyG) con su IA | ✅ prueba 70: IA por datos (`iadatos.cpp`, parámetros de `IA.txt`): ve a Red a 600 (1500 si la han dañado) con línea de visión, se para 1 s al verla, deambula atado a 250 de su sitio (cambia de rumbo cada 3–4 s), persigue hasta 100, carga 1,5 s, dispara un proyectil teledirigido (2500/s, 4 de daño), recarga 3,5 s; al morir ralentiza a Red ×0,65 durante 2 s en un radio de 300. Prueba 71: empuje del impacto (ImpactVelocity 1750, frenado por el Grip 5 de Red; ⚠️ la forma del frenado es una estimación, comparar con el original). La esquiva (`SpeederDodge`) y el área potenciada (`SpeederAreaBuff`) **están comentadas en los datos del juego**: el original no las usa |
 | 7.5 | Spark() (ClusterbombGP): la carta que sube del cuerpo, aprenderla, ranura 3 (TRIÁNGULO), lanzar en tiempo real y en Turn() | ✅ en tiempo real (TRIÁNGULO) y Blink (CÍRCULO), `poderes.cpp`; ✅ los dos en Turn(); ✅ los iconos de las ranuras 3 y 4 |
 | 7.6 | Popper | ✅ IA por datos y escena del póster (prueba 73) |
 | 7.7 | Demolisher | ✅ IA por datos (prueba 74); desde la prueba 75 se llega jugando a la pelea final |
-| 7.8 | Puertas del virus (VirusGateUnlocked), cerraduras y el artefacto del pasillo | ✅ candado 40162, pasillo (zSceneChanger), artefacto del virus (por la salida de emergencia de 26,85 s), cuerpo 50776 y puerta 974; ⬜ resolverlo con Turn() (usar los dos candados a la vez) |
+| 7.8 | Puertas del virus (VirusGateUnlocked), cerraduras y el artefacto del pasillo | ✅ candado 40162, pasillo (zSceneChanger), artefacto del virus (por la salida de emergencia de 26,85 s), cuerpo 50776 y puerta 974; 🖥️ resuelto con Turn(), como en el juego: X junto a algo usable al planear lo apunta en el plan, y al ejecutar se usan los dos candados casi a la vez |
 | 7.9 | Mejora del Transistor y pantalla de funciones (HandScreen) mínima | ✅ subida de nivel con los guiones del juego y `CardBuyScreen` propia (`mejora.cpp`): se toman Bounce() y Mask(); ✅ HandScreen mínima (ranuras y funciones guardadas); ✅ HandScreen con la mano y la memoria; Bounce() y Mask() hechas y equipables (prueba 80); ⬜ las ranuras de mejora y las pasivas |
 | 7.10 | Salida: transición final y fin del mapa | ✅ punto de acceso 40247, pelea EnemyP, botón 40559, sala de la moto y moto 40547 → `LoadMap Cycle01` (prueba 79); ⬜ el mapa siguiente (Cycle01) |
 
@@ -256,6 +256,40 @@ Se avanza tramo a tramo con el piloto, como en los hitos 4 y 5: primero que lleg
   - 4 Bounce() con 11 rebotes, 3 Mask() y 3 críticos.
   - EnemyP acaba en 24,0 s (antes, 43,4 s).
   - `LoadMap Cycle01` y 0 errores de guion.
+
+## Piezas finales (pruebas 81 y 82 en la .48)
+
+La prueba 80 en la .48 no llegó a lanzarse: falló la subida de `Fx_Welcome01k.bin` (la red de la consola perdía paquetes). Lo de esta sección se hizo en el PC y luego se vio en la .48 (pruebas 81 y 82, al final).
+
+- **`mundo.cpp`, nuevo:**
+  - **Voces en cola.** Cada frase respeta su `Queue`: sin nada se pierde si Red ya habla, `Always` espera su turno e `Interrupt` corta la que suena. Al acabar una frase se lanzan sus `OnSoundComplete` y se despierta a los hilos que la esperan. Así se encadenan los diálogos (71 frases completas en el recorrido; solo se pierden las 5 que el guion manda sin cola mientras Red habla). También `PlaySpeechNow`, `StopSpeech`, `PauseSpeech`/`ResumeSpeech` y `StopSound`.
+  - **Música por capas:** `SetSoundCueValue` sube y baja batería, voces, tarareo, guitarra y teclados. `Pause` baja la música con la terminal abierta. Al planear un Turn() la música y el ambiente pasan por un filtro de graves.
+  - **Curas de guion** (`FireWeapon` InvisibleHeal, InvisibleHealSmooth, InvisibleStaminaRecover) y `SetInvulnerable`/`SetVulnerable` sobre Red.
+  - **`OnDamaged` y `OnHealed` por fracción de vida**, `OnHit` con `RequiredWeapon` y `AddTriggerThings`/`RemoveTriggerThings`.
+  - **Resumen al acabar cada pelea** (`DisplayWorldText`, `RemoveWorldText`): título, zona, retratos de los enemigos con su marca, barra de experiencia y el porcentaje que sube solo. El fondo es el vídeo original (CombatOverIn/Out).
+  - **Paredes de la arena** (`GetEnclosingMapArea`, `CreateAreaWalls`, `DestroyAreaWalls`) con las zonas del mapa (`arenas.py`, `Arenas.txt`). Red no las cruza. Se dibujan como una línea verde con dos trazos que la recorren (APROXIMADO). `AddToGroup` también mueve zonas (la emboscada pasa 40301 a CombatArenas).
+  - `ShakeScreen` (temblor de cámara) y `AdjustFrame` (marco de color), ambos APROXIMADO; `GetHealthFraction`, `GetIds`, `GetCurrentTargetId`, `GetWeaponDataValue`, `IsHatchedFromEgg`.
+- **`videoui.h` y `videoui.py`:** vídeos de la interfaz en DXT5 con LZ4, a la mitad de imágenes (recorte del port), 11,4 MB en memoria. Fondos de la terminal (arranque, contenido, noticias A y B, resultados, apagado) y del resumen de pelea.
+- **Terminal:** fondo de vídeo, imagen de cabecera y de noticia (Terminal_FashionWeek, Terminal_MascotLogo), marquesina de titulares y sonidos de menú. El piloto lee las noticias (40281) antes que el tiempo (40280). Si va al revés, al pasar junto a 40309 empieza la emboscada y las terminales se apagan hasta acabarla, como en el juego.
+- **Mask():** su ambiente suena en bucle hasta que se acaba, y deja la nube `StealthCloud` cada 0,2 s.
+- **Sonido:** `paquete_son.py` junta en `Paquete11.pak` los 487 sonidos que aún no estaban sueltos en la consola (49,7 MB, un solo archivo que subir). `Sonidos11.txt`: 951 eventos, con los de la terminal y las voces comunes.
+- **Datos nuevos para la .48** (`juego.sh N hito7`): `Sonidos11.txt`, `Paquete11.pak`, `Fx_Welcome01l.bin` (121 animaciones, 21,5 MB), `Arenas.txt` y `VidUI.bin`.
+- **En el PC:**
+  - Welcome01 de principio a fin con el piloto, hasta `LoadMap Cycle01`, con 0 errores de guion.
+  - Las dos terminales, la emboscada, el artefacto del virus resuelto con Turn() en 7,3 s, Blink, la mejora y la salida.
+  - 7 zonas cerradas, 20 vídeos y 63 textos de resumen.
+- **Prueba 81 en la .48:** la subida de 82 MB llegó entera. El piloto llegó hasta la mejora del Transistor y se quedó en el candado 40496. Causa: la consola no tenía `port3/hud/IA4.txt` (el modo `hito7` no la subía), y sin ella Hide, Jumper y Blink salían sin datos y la memoria marcaba 0. `juego.sh` tiene ahora el modo `ia4`, que sube solo ese archivo.
+- **Prueba 82 en la .48 (`juego.sh 82 ia4`): Welcome01 de principio a fin, hasta `LoadMap Cycle01`.**
+  - 0 errores de guion (9802 disparados).
+  - 60 fps: la media es de 16,68 ms en 108 de los 112 informes y nunca pasa de 16,8 ms. Hay 207 fotogramas lentos sueltos en todo el recorrido; el peor, de 41 ms, al pasar por las terminales y la emboscada. Tras usar Turn() hay algunos de 20 a 27 ms en los que el tiempo se va antes de mover a Red (quizá la búsqueda de camino del piloto; sin mirar).
+  - Memoria: el montón usa 70 de 112 MB; quedan 66,5 MB de VRAM y 158,6 MB de RAM para GL.
+  - Se ven las dos terminales con su vídeo, cabecera e imagen de noticia, seis resúmenes de pelea con su vídeo y las paredes de la arena. Turn() resuelve el artefacto del virus y llegan Blink, la mejora (memoria 7 de 16), la pelea de EnemyP y la salida.
+  - Voces: 75 frases completas y 2 perdidas (de las que el guion manda sin cola).
+- **Sin comprobar:**
+  - Que se juegue bien a mano (solo lo ha recorrido el piloto).
+  - El alfa de los vídeos de la interfaz: en las capturas de la consola se ve bien, pero no se ha visto en movimiento.
+  - Que la animación `MuseCombatOverIntro` tenga datos.
+- **Pendiente:** el desenfoque radial (`AdjustRadialBlur*`, recorte), `SetScale` solo en parte, y las ranuras de mejora y las pasivas (no hay pasivas hasta el nivel 5).
 
 ## Reescritura sin el decompilado (antes de publicar el código)
 

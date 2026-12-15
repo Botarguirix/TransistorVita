@@ -25,11 +25,11 @@ for f in ['AudenFMOD_Music.bank', 'AudenFMOD_Ambience.bank']:
             b, v = n.rsplit('_', 1); ok = [x for x in L if x[6].startswith(b) and (re.fullmatch(r'[A-Z]+', x[6][len(b):]) or x[6].endswith('for' + v))]
         if ok: eventos[ev] = [x[6] for x in ok]; tareas += [(p, ini, x) for x in ok]
 # efectos: eventos FMOD por nombre; las variantes numeradas (Footsteps_Concrete_1, _2...) se eligen al azar al sonar ('?')
-GEN = ('Standard', 'Combat', 'UI', 'Camera')
+GEN = ('Standard', 'Combat', 'UI', 'Camera', 'Terminal', 'PlayerProgress', 'Focus')
 gui2 = gui + ''.join(open(C + '/Scripts/' + f, encoding='utf-8', errors='replace').read() for f in os.listdir(C + '/Scripts') if f.startswith(GEN))
 efx = set(m.strip('/') for m in re.findall(r'PlaySound\(\{\s*Name\s*=\s*"([^"]+)"', gui2))
 # combate (hito 4): los que piden las armas, unidades y obstaculos de la primera pelea en sus XML (PlayerWeapons Slam, Suppressor, PlayerUnits, Virus, Eggs)
-efx |= {'SFX/Player Sounds/Weapon_Slam_Charge', 'SFX/Player Sounds/Weapon_Slam_Fire2', 'SFX/Player Sounds/Vocalizations/Muse_Attack_Light', 'SFX/Player Sounds/Vocalizations/Muse_Attack_Pull',
+efx |= {'SFX/Menu Sounds/PowerToggleNEW', 'SFX/Player Sounds/Weapon_Slam_Charge', 'SFX/Player Sounds/Weapon_Slam_Fire2', 'SFX/Player Sounds/Vocalizations/Muse_Attack_Light', 'SFX/Player Sounds/Vocalizations/Muse_Attack_Pull',
         'SFX/Player Sounds/GroundSlamAlt', 'SFX/Player Sounds/PlayerOnHit2', 'SFX/Player Sounds/PlayerOnHitBeam',
         'SFX/Enemy Sounds/Suppressor/SuppressorOnHit', 'SFX/Enemy Sounds/Suppressor/SuppressorDeath', 'SFX/Enemy Sounds/Suppressor/SuppressorCharge',
         'SFX/Enemy Sounds/Suppressor/SuppressorAttackLoop', 'SFX/Enemy Sounds/Suppressor/SuppressorSight', 'SFX/Enemy Sounds/Suppressor/SuppressorOnSpawn',
@@ -70,7 +70,7 @@ for ev in efx:
     if ok: eventos[ev] = (['?'] if len(ok) > 1 else []) + [x[6] for x in ok]; tareas += [(p, ini, x) for x in ok]
     else: sinEfecto.append(ev)
 # combate: eventos cuyo nombre no se parece al de sus muestras; equivalencia a mano con la muestra mas parecida (APROXIMADO: sin las tablas internas de FMOD)
-ALIAS = {'SFX/Player Sounds/Weapon_Slam_Charge': ['SlamCharge'], 'SFX/Player Sounds/Weapon_Slam_Fire2': ['SlamAttack'], 'SFX/Player Sounds/SlamHit': ['SlamAttackHit'],
+ALIAS = {'SFX/Menu Sounds/PanelSlideIn': ['PanelSlide'], 'SFX/Player Sounds/Weapon_Slam_Charge': ['SlamCharge'], 'SFX/Player Sounds/Weapon_Slam_Fire2': ['SlamAttack'], 'SFX/Player Sounds/SlamHit': ['SlamAttackHit'],
          'SFX/Player Sounds/PlayerOnHit2': ['PlayerOnHit_A', 'PlayerOnHit_B', 'PlayerOnHit_C', 'PlayerOnHit_D', 'PlayerOnHit_E'],
          'SFX/Enemy Sounds/Suppressor/SuppressorAttackLoop': ['SuppressorAttack_LP'], 'SFX/Enemy Sounds/Suppressor/SuppressorDeath': ['EnemyDeathExplo_A', 'EnemyDeathExplo_B', 'EnemyDeathExplo_C'],
          'SFX/Enemy Sounds/EggHatchAlt': ['EggHatch', 'EggHatch2'], 'SFX/Enemy Sounds/EggPreHatchAlt': ['EggPreHatch'], 'SFX/Enemy Sounds/EggPhaseIn': ['EggSpawn_A', 'EggSpawn_B', 'EggSpawn_C'],
@@ -90,8 +90,10 @@ for ev, ms in ALIAS.items():
     ok = [x for x in L if x[6] in ms]
     if ok: eventos[ev] = (['?'] if len(ok) > 1 else []) + [x[6] for x in ok]; tareas += [(p, ini, x) for x in ok]; sinEfecto = [e for e in sinEfecto if e != ev]
 p, ini, L = banco('VO.fsb')
+# las voces de combate comunes a todos los mapas (vida baja, barra vacia, rachas...) que nombran los guiones generales y los del mapa
+voComunes = set(re.findall(r'VO/([A-Za-z0-9_]+)', gui2 + gui))
 for x in L:
-    if x[6].startswith(mapa + '_'): eventos['VO/' + x[6]] = [x[6]]; tareas.append((p, ini, x))
+    if x[6].startswith(mapa + '_') or x[6] in voComunes: eventos['VO/' + x[6]] = [x[6]]; tareas.append((p, ini, x))
 def uno(t):
     p, ini, x = t; o = os.path.join(sal, x[6] + '.ogg')
     if os.path.exists(o): return 0

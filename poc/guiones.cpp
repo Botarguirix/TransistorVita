@@ -2,6 +2,8 @@
 // Guiones del juego conectados al port (se incluye en juego.cpp). Lee port1/<mapa>.lub (guiones.py, desde la copia del usuario).
 // Disparadores como en el juego: condiciones de banderas, distancia de Red con flanco, usar con X, OnFlagTrue.
 // Funciones del motor: unas cuantas de verdad; el resto vacias, contando cuantas veces se piden (para saber que falta).
+#include <deque>
+#include "videoui.h"
 extern "C" {
 #include "lua51/lua.h"
 #include "lua51/lauxlib.h"
@@ -32,7 +34,7 @@ static void apunta(const char* f, ...) { char b[300]; va_list a; va_start(a, f);
 
 struct Disparo {
     std::string tipo, nombre, cab; std::vector<int> ids; std::vector<std::string> nombres, req, reqNo;
-    std::string comp; float valor = 0; int ref = LUA_NOREF; bool ultimo = false, quitado = false; std::vector<int> cosasDe;
+    std::string comp; float valor = 0; int ref = LUA_NOREF; bool ultimo = false, quitado = false; std::vector<int> cosasDe; float fraccion = -1; std::vector<std::string> armas;
 };
 static std::vector<Disparo> disp;
 static std::vector<std::pair<double, std::function<void()>>> tareas;          // lo que lleva Delay
@@ -71,10 +73,12 @@ static void leeCabecera(Disparo& d) {
         if (w[i] == ";" || w[i] == "=") continue;
         if (k.empty()) { k = w[i]; continue; }
         std::string v = w[i]; if (esConjunto(v) && i + 1 < w.size()) v = w[++i];
-        if (k == "RequiredFlag") d.req.push_back(v); else if (k == "RequiredFalseFlag") d.reqNo.push_back(v); else if (k == "Name") d.nombre = v;
+        if (k == "RequiredFlag") d.req.push_back(v); else if (k == "RequiredFalseFlag") d.reqNo.push_back(v); else if (k == "Name") d.nombre = v; else if (k == "Fraction") d.fraccion = (float)atof(v.c_str()); else if (k == "RequiredWeapon") d.armas.push_back(v);
         k.clear();
     }
 }
+// RequiredWeapon: con que funcion se ha hecho el dano ('' = ninguna de Red)
+static bool armaVale(const Disparo& d, const std::string& a) { if (d.armas.empty()) return true; for (auto& x : d.armas) if (x == a || (x == "AnyPlayerWeapon" && !a.empty())) return true; return false; }
 static bool puede(const Disparo& d) {
     if (d.quitado || d.ref == LUA_NOREF) return false;
     for (auto& f : d.req) if (!banderas[f]) return false;
@@ -205,7 +209,7 @@ static int fTeleport(lua_State* l) {
     if (a.empty()) {                       // sin destino: OffsetX/OffsetY, para lo que va fijo a la pantalla
         float ox = campo(l, "OffsetX", -1e9), oy = campo(l, "OffsetY", 0); if (ox < -1e8) return 0;
         traza(10, "Teleport %d cosas a la pantalla (%.0f, %.0f)", (int)q.size(), ox, oy);
-        conRetraso(l, [q, ox, oy] { for (int c : q) if (c >= 0 && cosas[c].dib >= 0) fijoPos[cosas[c].dib] = {ox, oy}; });
+        conRetraso(l, [q, ox, oy] { for (int c : q) if (c >= 0) { if (cosas[c].dib >= 0) fijoPos[cosas[c].dib] = {ox, oy}; else fijoCosa[c] = {ox, oy}; } });
         return 0;
     }
     V2 p = lugar(a[0]); traza(4, "Teleport %d cosas a (%.0f, %.0f)", (int)q.size(), p.x, p.y);
@@ -343,8 +347,12 @@ static int fStopFlyers(lua_State* l) { auto n = nombresDe(l); conRetraso(l, [n] 
 static int fFadeOutFlyers(lua_State* l) { auto n = nombresDe(l); float d = (float)campo(l, "Duration", 0); conRetraso(l, [n, d] { for (auto& s : n) flyFade(s, d); }); return 0; }
 static int fPlayOverheadAnimation(lua_State* l) {      // efecto encima de la cosa (tambien de Red)
     std::string n = texto(l, "Name"); std::vector<int> d; junta(l, d, "DestinationId", "DestinationIds", "DestinationName", "DestinationNames");
-    if (!fxTiene(n) || d.empty()) { pedidas["PlayOverheadAnimation"]++; return 0; }
-    traza(25, "PlayOverheadAnimation %s en %d cosas", n.c_str(), (int)d.size()); conRetraso(l, [n, d] { for (int c : d) fxPon(n, c); }); return 0;
+    if ((n == "CombatOverEnter" || n == "CombatOverExit") && !d.empty()) {      // fondo del resumen de la pelea: un video (VidUI.bin) en su punto de la pantalla
+        float cx = (float)campo(l, "OffsetX", 0), cy = (float)campo(l, "OffsetY", 0); bool entra = n == "CombatOverEnter";
+        conRetraso(l, [d, cx, cy, entra] { auto f = fijoCosa.find(d[0]); V2 o = f != fijoCosa.end() ? f->second : V2{960, 410}; vidPon(1, entra ? "CombatOverIn" : "CombatOverOut", entra ? .6f : .37f, o.x + cx, o.y + cy, entra); }); return 0; }
+    if (!fxTiene(n) || d.empty()) { pedidas["PlayOverheadAnimation " + n]++; return 0; }
+    float ox = (float)campo(l, "OffsetX", 0), oy = (float)campo(l, "OffsetY", 0);
+    traza(25, "PlayOverheadAnimation %s en %d cosas", n.c_str(), (int)d.size()); conRetraso(l, [n, d, ox, oy] { fxDesp = {ox, oy}; for (int c : d) fxPon(n, c); fxDesp = {0, 0}; }); return 0;
 }
 static int fAngleTowardTarget(lua_State* l) {
     std::vector<int> d; junta(l, d, "DestinationId", "DestinationIds", "DestinationName", "DestinationNames"); if (d.empty() || !aRed(l)) return 0;
@@ -356,9 +364,8 @@ static int fFireTrigger(lua_State* l) {
     conRetraso(l, [n] { for (auto& d : disp) if (d.tipo == "OnTriggerFired" && std::find(d.nombres.begin(), d.nombres.end(), n) != d.nombres.end()) lanzaD(d); }); return 0;
 }
 // ---- sonido (AudioManager): musica y ambiente en bucle, voz encima; FadeMusicOut/FadeAmbienceOut ----
-static int fPlayMusic(lua_State* l) { std::string n = texto(l, "Name"); traza(17, "PlayMusic %s", n.c_str()); conRetraso(l, [n] { sonidoFunde(C_MUSICA, .5f); sonidoToca(n, C_MUSICA, true); }); return 0; }
-static int fPlayAmbience(lua_State* l) { std::string n = texto(l, "Name"); traza(18, "PlayAmbience %s", n.c_str()); conRetraso(l, [n] { sonidoFunde(C_AMBIENTE, 1); sonidoToca(n, C_AMBIENTE, true, 1, 1); }); return 0; }
-static int fPlaySpeech(lua_State* l) { std::string n = texto(l, "Name"); traza(19, "PlaySpeech %s", n.c_str()); conRetraso(l, [n] { sonidoFunde(C_VOZ, .1f); if (sonidoToca(n, C_VOZ, false)) subtituloPon(n); }); return 0; }
+static int fPlayMusic(lua_State* l) { std::string n = texto(l, "Name"); traza(17, "PlayMusic %s", n.c_str()); conRetraso(l, [n] { sonidoOlvida(C_MUSICA); sonidoFunde(C_MUSICA, .5f); sonidoToca(n, C_MUSICA, true); }); return 0; }
+static int fPlayAmbience(lua_State* l) { std::string n = texto(l, "Name"); traza(18, "PlayAmbience %s", n.c_str()); conRetraso(l, [n] { sonidoOlvida(C_AMBIENTE); sonidoFunde(C_AMBIENTE, 1); sonidoToca(n, C_AMBIENTE, true, 1, 1); }); return 0; }
 static int fFadeMusicOut(lua_State* l) { float d = campo(l, "Duration", 1); conRetraso(l, [d] { sonidoFunde(C_MUSICA, d); }); return 0; }
 static int fFadeAmbienceOut(lua_State* l) { float d = campo(l, "Duration", 1); conRetraso(l, [d] { sonidoFunde(C_AMBIENTE, d); }); return 0; }
 static int fPlaySound(lua_State* l) { std::string n = texto(l, "Name"); traza(20, "PlaySound %s", n.c_str()); conRetraso(l, [n] { sonidoToca(n, C_EFECTO, false); }); return 0; }
@@ -437,6 +444,7 @@ static int fGetCameraZoom(lua_State* l) { lua_pushnumber(l, G.zoom); return 1; }
 static int fIsCameraTrackingPlayer(lua_State* l) { lua_pushboolean(l, !G.camFija); return 1; }
 static int fGetLanguage(lua_State* l) { lua_pushstring(l, "en"); return 1; }
 
+static void registraMundo(lua_State* l);      // mundo.cpp
 static void registraCombate(lua_State* l); static void registraTurn(lua_State* l);     // combate.cpp
 static void registraTerminal(lua_State* l);     // terminal.cpp
 static int vacia(lua_State* l) {            // como guion.c: devuelve 0, o una tabla vacia si el nombre acaba en Ids
@@ -468,11 +476,11 @@ static bool guionesInicia(const char* mapa) {
         lua_pushstring(L, n.c_str()); lua_pushboolean(L, n.size() > 3 && n.compare(n.size() - 3, 3, "Ids") == 0); lua_pushcclosure(L, vacia, 2); lua_setglobal(L, n.c_str()); }
     static const luaL_Reg reales[] = {{"GetGroupName", fGetGroupName}, {"SetFlagTrue", fSetFlagTrue}, {"SetFlagFalse", fSetFlagFalse}, {"HasFlag", fHasFlag}, {"SetOpacity", fSetOpacity}, {"AdjustOpacity", fSetOpacity},
         {"Activate", fActivate}, {"Destroy", fDestroy}, {"Delete", fDelete}, {"RunLua", fRunLua}, {"LoadMapInternal", fLoadMap}, {"Teleport", fTeleport}, {"LockCamera", fLockCamera}, {"AdjustZoom", fAdjustZoom},
-        {"DisableInput", fDisableInput}, {"EnableInput", fEnableInput}, {"IsInputAllowed", fIsInputAllowed}, {"SetUnitProperty", fSetUnitProperty}, {"RemoveTrigger", fRemoveTrigger}, {"PlayMusic", fPlayMusic}, {"AddCustomInfo", fAddCustomInfo}, {"RemoveCustomInfo", fRemoveCustomInfo}, {"AdjustFullscreenBloom", fAdjustFullscreenBloom}, {"Move", fMove}, {"SpawnObstacle", fSpawnObstacle}, {"PlaySound", fPlaySound}, {"PlayAmbience", fPlayAmbience}, {"PlaySpeech", fPlaySpeech}, {"FadeMusicOut", fFadeMusicOut}, {"StopMusic", fFadeMusicOut}, {"FadeAmbienceOut", fFadeAmbienceOut}, {"StopAmbience", fFadeAmbienceOut}, {"IsSpeechPlaying", fIsSpeechPlaying}, {"SetColor", fSetColor}, {"FadeOut", fFadeOut}, {"FadeIn", fFadeIn}, {"PlayAnimation", fPlayAnimation}, {"PlayOverheadAnimation", fPlayOverheadAnimation}, {"StartFlyers", fStartFlyers}, {"SetPlayerProperty", fSetPlayerProperty}, {"UseableOff", fUseableOff}, {"UseableOn", fUseableOn}, {"FadeUIComponent", fFadeUIComponent}, {"GetClosestToPlayer", fGetClosestToPlayer}, {"Use", fUse}, {"Rumble", fRumble}, {"StopFlyers", fStopFlyers}, {"FadeOutFlyers", fFadeOutFlyers}, {"StopAnimation", fStopAnimation}, {"AngleTowardTarget", fAngleTowardTarget}, {"FireTrigger", fFireTrigger}, {"SetCounter", fSetCounter}, {"GetCounterValue", fGetCounterValue}, {"PersistVariable", fPersistVariable}, {"SetTimer", fSetTimer}, {"StartTimer", fStartTimer}, {"StartTimerReverse", fStartTimerReverse}, {"StopTimer", fStopTimer}, {"GetTimerValue", fGetTimerValue}, {"DrawScreenRelative", fDrawScreenRelative},
+        {"DisableInput", fDisableInput}, {"EnableInput", fEnableInput}, {"IsInputAllowed", fIsInputAllowed}, {"SetUnitProperty", fSetUnitProperty}, {"RemoveTrigger", fRemoveTrigger}, {"PlayMusic", fPlayMusic}, {"AddCustomInfo", fAddCustomInfo}, {"RemoveCustomInfo", fRemoveCustomInfo}, {"AdjustFullscreenBloom", fAdjustFullscreenBloom}, {"Move", fMove}, {"SpawnObstacle", fSpawnObstacle}, {"PlaySound", fPlaySound}, {"PlayAmbience", fPlayAmbience}, {"FadeMusicOut", fFadeMusicOut}, {"StopMusic", fFadeMusicOut}, {"FadeAmbienceOut", fFadeAmbienceOut}, {"StopAmbience", fFadeAmbienceOut}, {"IsSpeechPlaying", fIsSpeechPlaying}, {"SetColor", fSetColor}, {"FadeOut", fFadeOut}, {"FadeIn", fFadeIn}, {"PlayAnimation", fPlayAnimation}, {"PlayOverheadAnimation", fPlayOverheadAnimation}, {"StartFlyers", fStartFlyers}, {"SetPlayerProperty", fSetPlayerProperty}, {"UseableOff", fUseableOff}, {"UseableOn", fUseableOn}, {"FadeUIComponent", fFadeUIComponent}, {"GetClosestToPlayer", fGetClosestToPlayer}, {"Use", fUse}, {"Rumble", fRumble}, {"StopFlyers", fStopFlyers}, {"FadeOutFlyers", fFadeOutFlyers}, {"StopAnimation", fStopAnimation}, {"AngleTowardTarget", fAngleTowardTarget}, {"FireTrigger", fFireTrigger}, {"SetCounter", fSetCounter}, {"GetCounterValue", fGetCounterValue}, {"PersistVariable", fPersistVariable}, {"SetTimer", fSetTimer}, {"StartTimer", fStartTimer}, {"StartTimerReverse", fStartTimerReverse}, {"StopTimer", fStopTimer}, {"GetTimerValue", fGetTimerValue}, {"DrawScreenRelative", fDrawScreenRelative},
         {"GetPlayerUnitId", fGetPlayerUnitId}, {"GetMapName", fGetMapName}, {"GetWorldName", fGetWorldName}, {"GetCameraZoom", fGetCameraZoom},
         {"IsCameraTrackingPlayer", fIsCameraTrackingPlayer}, {"GetLanguage", fGetLanguage}, {"errorGuion", errorLua}, {"DebugMessage", fDebugMessage}, {"DebugPrint", fDebugPrint}, {NULL, NULL}};
     for (const luaL_Reg* q = reales; q->name; q++) { lua_pushcfunction(L, q->func); lua_setglobal(L, q->name); }
-    registraCombate(L); registraTurn(L); registraTerminal(L);
+    registraCombate(L); registraTurn(L); registraTerminal(L); registraMundo(L);
     { const char* n[3] = {"SetRed", "SetGreen", "SetBlue"}; for (int k = 0; k < 3; k++) { lua_pushinteger(L, k + 1); lua_pushcclosure(L, fSetRGB, 1); lua_setglobal(L, n[k]); } }
     for (const char* n : {"debugprint", "DebugMessage", "DebugThreadStart_", "DebugThreadDone_", "DebugThreadSwap_", "DebugThreadIterateDone_", "DebugThreadIterateSwap_", "print"}) { lua_pushcfunction(L, nadaLua); lua_setglobal(L, n); }
     if (luaL_dostring(L, "table.unpack = unpack math.randomseed(1) luabins = { save = function() return true, '' end, load = function() return true, {} end }")) { nota("inicio: %s\n", lua_tostring(L, -1)); return false; }
@@ -551,10 +559,10 @@ static void guionesPaso(float dt) {
     if (G.entrada) for (auto& d : disp) if (d.tipo == "OnPlayerInput") lanzaD(d);
     if (G.movido) for (auto& d : disp) if (d.tipo == "OnPlayerMoved") lanzaD(d);
     // OnUsed: X usa lo usable mas cercano, con el alcance de su tipo 
-    if (G.usar) usa(usableCerca(r, G.planea));
+    if (G.usar && !G.planea) usa(usableCerca(r, false));      // al planear, X lo apunta en el plan (turn.cpp)
 }
 static void guionesInforme() {
     std::vector<std::pair<int, std::string>> v; for (auto& p : pedidas) v.push_back({-p.second, p.first}); std::sort(v.begin(), v.end());
-    std::string s; for (size_t i = 0; i < v.size() && i < 25; i++) { char t[64]; snprintf(t, sizeof t, " %s %d", v[i].second.c_str(), -v[i].first); s += t; }
+    std::string s; for (size_t i = 0; i < v.size() && i < 70; i++) { char t[64]; snprintf(t, sizeof t, " %s %d", v[i].second.c_str(), -v[i].first); s += t; }
     nota("guiones: %d disparados, %d errores; vacias mas pedidas:%s\n%s%s%s%s", disparadosG, erroresG, s.c_str(), diarioG.c_str(), avisosSon.c_str(), sonidoInforme().c_str(), flyInforme().c_str()); diarioG.clear(); avisosSon.clear();
 }

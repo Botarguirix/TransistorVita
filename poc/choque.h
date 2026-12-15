@@ -35,13 +35,25 @@ static V2 empuje(V2 p, int* cuantos = nullptr) {
     });
     if (cuantos) *cuantos = n; return t;
 }
+// paredes de la zona de pelea (mundo.cpp): poligono cerrado que nadie cruza (StopsUnits). Vacio = no hay
+static std::vector<V2> paredZona;
+static V2 empujeZona(V2 antes, V2 p) {
+    const float R = 26; V2 t{0, 0}; size_t n = paredZona.size();
+    for (size_t i = 0; i < n; i++) {
+        V2 a = paredZona[i], b = paredZona[(i + 1) % n]; float ex = b.x - a.x, ey = b.y - a.y, L = sqrtf(ex * ex + ey * ey); if (L < 1) continue; ex /= L; ey /= L;
+        float s = (p.x - a.x) * ex + (p.y - a.y) * ey; if (s < -R || s > L + R) continue;
+        float d = (p.y - a.y) * ex - (p.x - a.x) * ey, d0 = (antes.y - a.y) * ex - (antes.x - a.x) * ey, lado = d0 >= 0 ? 1.f : -1.f, falta = R - d * lado;      // se queda del lado del que venia
+        if (falta > 0 && fabsf(d0) < R + 40) { t.x += -ey * lado * falta; t.y += ex * lado * falta; }
+    }
+    return t;
+}
 static V2 mueve(V2 p, V2 m) {
     const float PASO = 8, MAX_SALIDA = 12;      // propios: pasos cortos para no atravesar paredes finas; cada vuelta saca como mucho 12
     float L = sqrtf(m.x * m.x + m.y * m.y); int k = std::max(1, (int)ceilf(L / PASO));
     for (int i = 0; i < k; i++) {
-        p.x += m.x / k; p.y += m.y / k;
+        V2 antes = p; p.x += m.x / k; p.y += m.y / k;
         for (int vuelta = 0; vuelta < 3; vuelta++) {
-            V2 t = empuje(p); float lt = sqrtf(t.x * t.x + t.y * t.y); if (lt < .01f) break;
+            V2 t = empuje(p); if (!paredZona.empty()) { V2 z = empujeZona(antes, p); t.x += z.x; t.y += z.y; } float lt = sqrtf(t.x * t.x + t.y * t.y); if (lt < .01f) break;
             if (lt > MAX_SALIDA) { t.x *= MAX_SALIDA / lt; t.y *= MAX_SALIDA / lt; }
             p.x += t.x; p.y += t.y;
         }

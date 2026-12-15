@@ -48,4 +48,32 @@ target_compile_options(trjuego PRIVATE -O2 -w -mfpu=neon -ffunction-sections -fd
 target_link_options(trjuego PRIVATE -Wl,--gc-sections)      # quita codigo muerto; ademas, con ciertos tamanos vita-elf-create se caia (0xC0000374)
 target_link_libraries(trjuego PRIVATE vorbisfile vorbis ogg SceAudio_stub ${LIBS})
 vita_create_self(juego.bin trjuego UNSAFE)
-vita_create_vpk(trjuego.vpk TRSPOC001 juego.bin VERSION "01.00" NAME "Transistor prueba")
+# Hito 8: icono y LiveArea propios (livearea.py) y las 15 fuentes libres del menu MODS (SIL OFL 1.1, con sus licencias)
+set(R ${CMAKE_CURRENT_SOURCE_DIR}/recursos)
+# arte del usuario (livearea_arte.py) si esta; si no, el dibujo propio de livearea.py
+set(ARTE ${R}/sce_sys)
+if(EXISTS ${R}/sce_sys_arte/icon0.png)
+  set(ARTE ${R}/sce_sys_arte)
+endif()
+set(VPK_FICH FILE ${ARTE}/icon0.png sce_sys/icon0.png FILE ${ARTE}/livearea/contents/bg.png sce_sys/livearea/contents/bg.png
+    FILE ${ARTE}/livearea/contents/startup.png sce_sys/livearea/contents/startup.png FILE ${ARTE}/livearea/contents/template.xml sce_sys/livearea/contents/template.xml
+    FILE ${R}/fuentes/LICENCIAS.md fuentes/LICENCIAS.md)
+if(EXISTS ${ARTE}/pic0.png)
+  list(APPEND VPK_FICH FILE ${ARTE}/pic0.png sce_sys/pic0.png)
+endif()
+file(GLOB TTFS ${R}/fuentes/*.ttf)
+foreach(t ${TTFS})
+  get_filename_component(n ${t} NAME)
+  list(APPEND VPK_FICH FILE ${t} fuentes/${n})
+endforeach()
+file(GLOB OFLS ${R}/fuentes/licencias/*.txt)
+foreach(t ${OFLS})
+  get_filename_component(n ${t} NAME)
+  list(APPEND VPK_FICH FILE ${t} fuentes/licencias/${n})
+endforeach()
+# el mismo ejecutable en dos VPK: el de pruebas (TRSPOC001) y el de la v0.1-alpha (TRSV00001). Los dos leen ux0:data/transistor_poc/
+vita_create_vpk(trjuego.vpk TRSPOC001 juego.bin VERSION "01.00" NAME "Transistor (pruebas)" ${VPK_FICH})
+# la macro de VitaSDK acumula las opciones del VPK anterior (repite los archivos y falla): se vacian
+set(VITA_PACK_VPK_FLAGS "")
+set(VITA_MKSFOEX_FLAGS "-d ATTRIBUTE2=12")
+vita_create_vpk(TransistorVita-v0.1-prealpha.vpk TRSV00001 juego.bin VERSION "00.10" NAME "Transistor (port)" ${VPK_FICH})

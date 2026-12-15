@@ -147,15 +147,17 @@ static std::vector<std::string> parteLineas(const Fuente& f, const std::string& 
     }
     if (!cur.empty()) r.push_back(cur); return r;
 }
-static const float SUB_ESC = .6f, SUB_ANCHO = 820;
+static float SUB_ESC = .6f, SUB_ANCHO = 820;            // los cambia el menu MODS (tamano de los subtitulos)
+static bool subtitulosVisibles = true;
 static void subtituloPon(const std::string& ev) {           // el evento es /VO/<ID>
     size_t b = ev.find_last_of('/'); std::string id = b == std::string::npos ? ev : ev.substr(b + 1);
     auto it = subLineas.find(id); if (it == subLineas.end() || it->second.empty()) return;
     bool alt = !id.compare(0, 5, "Royce") || !id.compare(0, 3, "Red") || !id.compare(0, 5, "Sybil");      // IsAltSubtitleActor
     SubFila& s = alt ? subB : subA; s.txt = it->second; s.ls = parteLineas(fuenteGrande, s.txt, SUB_ESC, SUB_ANCHO); s.on = true; s.quita = -1; subMostrados++;
 }
+static std::string vozActual;      // la frase que suena (mundo.cpp)
 static void subFilaDibuja(SubFila& s, float y, uint32_t col, float dt) {
-    if (s.on && !sonidoSuena(C_VOZ)) { if (s.quita < 0) s.quita = .5f; else if ((s.quita -= dt) <= 0) s.on = false; }   // FadeDelay 0,5 tras OnSoundDone
+    if (s.on && vozActual.empty()) { if (s.quita < 0) s.quita = .5f; else if ((s.quita -= dt) <= 0) s.on = false; }   // FadeDelay 0,5 tras OnSoundDone
     s.a = std::max(0.f, std::min(1.f, s.a + (s.on ? dt : -dt) / .25f)); if (s.a <= 0 || s.ls.empty()) return;
     float fila = fuenteGrande.inter * SUB_ESC, h = fila * s.ls.size(), y0 = hY(y) - h / 2;
     hudImg(hi("subtitle_shadow"), 960, y, .75f, s.a * .2f);                // BackgroundOpacity 0,2 en juego
@@ -171,6 +173,9 @@ static void hudDibujaTodo(float dt) {
     hudBarraDibuja();
     hudImg(hi("hud_back"), 960, 940, 1, hudArmas.v);      // orden de WeaponUI: panel, vida, ranuras
     hudVidaDibuja(dt); hudArmasDibuja();
+}
+static void subtitulosDibuja(float dt) {          // encima de los menus
+    if (!subtitulosVisibles) { subA.on = subB.on = false; subA.a = subB.a = 0; return; }
     subFilaDibuja(subA, 155, 0xffccffe5, dt);     // (0,9; 1; 0,8) en ABGR
     subFilaDibuja(subB, 235, 0xffb2ccff, dt);     // (1; 0,8; 0,7)
 }

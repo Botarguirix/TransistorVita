@@ -3,7 +3,7 @@
 static void apunta(const char* f, ...);   // en guiones.cpp
 struct FxImg { int pag; float u0, v0, u1, v1, x0, y0, x1, y1; };
 struct FxAnim { std::string nom, cadena, hija; int tipo, bucle, angulos; float esc, ox, oy, dur, op0, op1, es0, es1, r, g, b, vel; std::vector<FxImg> imgs; std::vector<int> pasos; };
-struct FxInst { int a, cosa; float t; bool parar; float esc = 1, oz = 0; bool quieto = false, fijo = false; float fx = 0, fy = 0, vida = -1; };   // vida: s que le quedan a un efecto en bucle con fin (efecto de muerte); -1 = sin fin   // fijo: en un punto (efectos de muerte, golpes)   // esc y oz: escala y altura de la unidad; quieto: patas paradas
+struct FxInst { int a, cosa; float t; bool parar; float esc = 1, oz = 0; bool quieto = false, fijo = false; float fx = 0, fy = 0, vida = -1, dx = 0, dy = 0; };   // vida: s que le quedan a un efecto en bucle con fin (efecto de muerte); -1 = sin fin   // fijo: en un punto (efectos de muerte, golpes)   // esc y oz: escala y altura de la unidad; quieto: patas paradas
 // tipos de unidad del mapa (fx.py, UNI1): grafico, patas, escala (MinScale), altura (OffsetZ), vida y velocidad
 struct UniTipo { std::string nom, gr, pa, ataque, golpe, muerte, nace, bala, fogonazo, huevo; float esc, oz, hp, vel, carga, cargador, enfria, recarga, alcance, dano, alcBala, nBalas, para, vision, giro; };
 static std::vector<UniTipo> uniTipos;
@@ -83,11 +83,13 @@ static void cargaFx(const char* mapa) {
     }
     fclose(f); apunta("fx: %u animaciones, %d tipos de unidad, %d huevos, %d obstaculos con vida, %u flyers, %u paginas (%.1f MB de VRAM)\n", na, (int)uniTipos.size(), (int)huevoTipos.size(), (int)obsTipos.size(), nf, np, mb);
 }
+static std::unordered_map<int, V2> fijoCosa;      // cosas sin dibujo fijas a la pantalla (Teleport con Offset): su sitio en 1920x1080
+static V2 fxDesp{0, 0};                            // desplazamiento de lo que se ponga ahora (OffsetX/OffsetY de PlayOverheadAnimation)
 static FxInst* fxPon(const std::string& n, int cosa, float esc = 1, float oz = 0) {
     auto it = fxPorNombre.find(n); if (it == fxPorNombre.end()) return nullptr;
     if (cosa == -2) { FxInst q; q.a = it->second; q.cosa = -2; q.t = 0; q.parar = false; q.esc = esc; q.oz = oz; fxVivas.push_back(q); return &fxVivas.back(); }
-    for (auto& v : fxVivas) if (v.a == it->second && v.cosa == cosa) { v.t = 0; v.parar = false; return &v; }     // otra vez la misma: vuelve a empezar
-    FxInst q; q.a = it->second; q.cosa = cosa; q.t = 0; q.parar = false; q.esc = esc; q.oz = oz; fxVivas.push_back(q); size_t k = fxVivas.size() - 1;
+    for (auto& v : fxVivas) if (v.a == it->second && v.cosa == cosa && v.dx == fxDesp.x && v.dy == fxDesp.y) { v.t = 0; v.parar = false; return &v; }     // otra vez la misma: vuelve a empezar
+    FxInst q; q.a = it->second; q.cosa = cosa; q.t = 0; q.parar = false; q.esc = esc; q.oz = oz; q.dx = fxDesp.x; q.dy = fxDesp.y; fxVivas.push_back(q); size_t k = fxVivas.size() - 1;
     const FxAnim& a = fxAnims[it->second]; if (!a.hija.empty()) fxPon(a.hija, cosa, esc, oz);
     return &fxVivas[k];
 }
@@ -113,6 +115,7 @@ static int fxUnidades() {
     }
     apunta("unidades: %d dibujadas; %d obstaculos que se rompen\n", n, no); return n;
 }
+static bool fxEnPantalla = false;      // fxDibuja: solo lo fijo a la pantalla (encima de la interfaz) o solo lo del mundo
 static bool fxTiene(const std::string& n) { return fxPorNombre.count(n) > 0; }
 // StopAnimation: las que hacen bucle pasan a su ChainTo (p. ej. DebuffBack -> DebuffDissipateBack); el resto se quita
 static void fxQuita(const std::string& n, int cosa) {
@@ -136,14 +139,14 @@ static void fxPaso(float dt) {
     }
     // las patas solo se mueven mientras la unidad anda
     for (auto& v : fxVivas) if (v.cosa >= 0 && v.cosa < (int)vivas.size() && vivas[v.cosa].tipo >= 0 && fxAnims[v.a].nom == uniTipos[vivas[v.cosa].tipo].pa) v.quieto = !vivas[v.cosa].anda;
-    std::vector<std::pair<std::string, int>> siguen; struct Fijo { std::string n; float x, y, e; }; std::vector<Fijo> fijos;
+    struct Sigue { std::string n; int c; V2 d; }; std::vector<Sigue> siguen; struct Fijo { std::string n; float x, y, e; }; std::vector<Fijo> fijos;
     for (size_t i = 0; i < fxVivas.size(); i++) {
         FxInst& v = fxVivas[i]; const FxAnim& a = fxAnims[v.a]; if (!v.quieto) v.t += dt; float L = fxLargo(a);
         bool fin = v.parar || (!a.bucle && L > 0 && v.t >= L) || (v.vida >= 0 && (v.vida -= dt) <= 0);
         if (a.bucle && L > 0 && v.t >= L) v.t = fmodf(v.t, L);
-        if (fin) { if (!a.cadena.empty() && (a.bucle || !v.parar)) { if (v.fijo) fijos.push_back({a.cadena, v.fx, v.fy, v.esc}); else siguen.push_back({a.cadena, v.cosa}); } fxVivas.erase(fxVivas.begin() + i); i--; }
+        if (fin) { if (!a.cadena.empty() && (a.bucle || !v.parar)) { if (v.fijo) fijos.push_back({a.cadena, v.fx, v.fy, v.esc}); else siguen.push_back({a.cadena, v.cosa, {v.dx, v.dy}}); } fxVivas.erase(fxVivas.begin() + i); i--; }
     }
-    for (auto& s : siguen) fxPon(s.first, s.second);
+    for (auto& s : siguen) { fxDesp = s.d; fxPon(s.n, s.c); } fxDesp = {0, 0};
     for (auto& s : fijos) fxPonEn(s.n, s.x, s.y, s.e);
 }
 // pos(cosa) da el lugar en el mundo; aPant pasa del mundo a la pantalla de 960x544 con su escala
@@ -151,6 +154,7 @@ static void fxPaso(float dt) {
 template <class P, class S> static void fxDibuja(P pos, S aPant, float escPant, V2 red) {
     static int ataques = -1; (void)ataques;
     for (auto& v : fxVivas) {
+        auto fj = v.fijo ? fijoCosa.end() : fijoCosa.find(v.cosa); if ((fj != fijoCosa.end()) != fxEnPantalla) continue;
         const FxAnim* pa = &fxAnims[v.a]; if (pa->imgs.empty()) continue;
         if (v.cosa >= 0 && v.cosa < (int)cosas.size() && !cosas[v.cosa].activa) continue;
         V2 q = v.fijo ? V2{v.fx, v.fy} : pos(v.cosa); float an = atan2f(-(red.y - q.y), red.x - q.x);
@@ -168,7 +172,7 @@ template <class P, class S> static void fxDibuja(P pos, S aPant, float escPant, 
         if (w) { if (w->fin >= 0) op *= std::max(0.f, 1 - w->fin / UNI_DESVANECE); brillo = std::max(0.f, w->golpe / .15f); }
         if (v.vida >= 0) op *= std::min(1.f, v.vida / .25f);        // efecto de muerte en bucle: se apaga al final
         if (op <= 0) continue;
-        float sx, sy; aPant(q.x + a.ox * v.esc, q.y + a.oy * v.esc, sx, sy); sy -= (v.oz + (w ? w->z : 0)) * .866f * escPant;
+        float sx, sy; if (fxEnPantalla) { es *= .5f / escPant; sx = (fj->second.x + v.dx + a.ox) * .5f; sy = (fj->second.y + v.dy + a.oy) * 544 / 1080.f; } else aPant(q.x + v.dx + a.ox * v.esc, q.y + v.dy + a.oy * v.esc, sx, sy); sy -= (v.oz + (w ? w->z : 0)) * .866f * escPant;
         uint32_t c = 0xff000000 | (uint32_t)(std::min(1.f, a.b) * 255) << 16 | (uint32_t)(std::min(1.f, a.g) * 255) << 8 | (uint32_t)(std::min(1.f, a.r) * 255);
         cuadroUI(fxPags[m.pag], sx + m.x0 * es, sy + m.y0 * es, sx + m.x1 * es, sy + m.y1 * es, m.u0, m.v0, m.u1, m.v1, premult(c, op));
         if (brillo > 0) { uint32_t w = (uint32_t)(std::min(1.f, brillo * op) * 255); cuadroUI(fxPags[m.pag], sx + m.x0 * es, sy + m.y0 * es, sx + m.x1 * es, sy + m.y1 * es, m.u0, m.v0, m.u1, m.v1, w | w << 8 | w << 16); }   // destello del golpe (suma: alfa 0)

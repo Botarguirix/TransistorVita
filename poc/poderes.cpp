@@ -67,16 +67,19 @@ static int sparksG = 0, blinksG = 0;
 
 // ---- Mask() ----
 static int masksG = 0, bouncesG = 0, rebotesG = 0;
+static int maskGrupo = -1; static float maskNiebla = 0;      // su ambiente en bucle y la niebla que deja (StealthCloudSpawner: StealthCloud cada 0,2 s)
+static void maskCalla() { if (maskGrupo >= 0) sonidoGrupoQuita(maskGrupo, .4f); maskGrupo = -1; }
 static void ponMascara(V2 p) {
     redOculta = maskDura; enfMask = 0; if (maskCrit) critRed = true; masksG++;
     if (!pMask.fxFuego.empty()) fxPonEn(pMask.fxFuego, p.x, p.y);
-    if (!pMask.sFuego.empty()) sonidoToca(pMask.sFuego, C_EFECTO, false); if (!pMask.sFuego2.empty() && rand() % 10 < 4) sonidoToca(pMask.sFuego2, C_VOZ, false);
-    if (!maskSon.empty()) sonidoToca(maskSon, C_EFECTO, false, .6f);      // APROXIMADO: el ambiente del efecto suena una vez, no en bucle
+    if (!pMask.sFuego.empty()) sonidoToca(pMask.sFuego, C_EFECTO, false); if (!pMask.sFuego2.empty() && rand() % 10 < 4) sonidoToca(pMask.sFuego2, C_EFECTO, false, 1.33f);
+    maskCalla(); if (!maskSon.empty() && sonidoToca(maskSon, C_EFECTO, true, .6f, .2f)) maskGrupo = sUltGrupo[sLimpia(maskSon)]; maskNiebla = 0;
     disparaArg("OnWeaponFired", "Hide"); apunta("  combate: Mask() en (%.0f, %.0f): oculta %.2f s\n", p.x, p.y, maskDura);
 }
-static void quitaMascara(const char* por) { if (redOculta > 0) { redOculta = 0; enfMask = pMask.enfria; apunta("  combate: Mask() se acaba (%s)\n", por); } }
+static void quitaMascara(const char* por) { if (redOculta > 0) { redOculta = 0; maskCalla(); enfMask = pMask.enfria; apunta("  combate: Mask() se acaba (%s)\n", por); } }
 static void mascaraPaso(float dt) {
-    if (redOculta > 0) { if ((redOculta -= dt) <= 0) { redOculta = 0; enfMask = pMask.enfria; apunta("  combate: Mask() se acaba (tiempo)\n"); } }
+    if (redOculta > 0 && (maskNiebla -= dt) <= 0) { maskNiebla = .2f; fxPonEn("StealthCloud", G.red->x, G.red->y); }
+    if (redOculta > 0) { if ((redOculta -= dt) <= 0) { redOculta = 0; maskCalla(); enfMask = pMask.enfria; apunta("  combate: Mask() se acaba (tiempo)\n"); } }
     else enfMask -= dt;
     enfBounce -= dt;
 }
@@ -113,7 +116,7 @@ static void disparaSpark(V2 p, float ang, int objetivo) {
     // DetonateAtTarget: con un objetivo fijado mas cerca que el alcance, estalla en el
     if (objetivo >= 0) { float dx = cosas[objetivo].x - q.p.x, dy = cosas[objetivo].y - q.p.y; q.falta = std::min(q.falta, sqrtf(dx * dx + dy * dy)); }
     poderProys.push_back(q); sparksG++; quitaMascara("Spark()");
-    if (!d.sFuego.empty()) sonidoToca(d.sFuego, C_EFECTO, false); if (!d.sFuego2.empty() && rand() % 10 < 4) sonidoToca(d.sFuego2, C_VOZ, false);
+    if (!d.sFuego.empty()) sonidoToca(d.sFuego, C_EFECTO, false); if (!d.sFuego2.empty() && rand() % 10 < 4) sonidoToca(d.sFuego2, C_EFECTO, false, 1.33f);
     disparaArg("OnWeaponFired", "ClusterbombGP");
     apunta("  combate: Spark() hacia %.0f grados%s\n", ang * 57.2958f, objetivo >= 0 ? " (fijado)" : "");
 }
@@ -138,7 +141,7 @@ static void disparaBounce(V2 p, float ang, int obj) {
     BounceProy q; q.d = {cosf(ang), -sinf(ang)}; q.p = {p.x + q.d.x * pBounce.canon, p.y + q.d.y * pBounce.canon}; q.vel = pBounce.vel; q.dano = pBounce.dano; q.esc = bD.esc;
     q.falta = pBounce.alcance; q.obj = obj; q.saltos = bD.saltos; bounces.push_back(q); bouncesG++; quitaMascara("Bounce()");
     if (!pBounce.fxFuego.empty()) fxPonEn(pBounce.fxFuego, q.p.x, q.p.y);
-    if (!pBounce.sFuego.empty()) sonidoToca(pBounce.sFuego, C_EFECTO, false); if (!pBounce.sFuego2.empty() && rand() % 10 < 4) sonidoToca(pBounce.sFuego2, C_VOZ, false);
+    if (!pBounce.sFuego.empty()) sonidoToca(pBounce.sFuego, C_EFECTO, false); if (!pBounce.sFuego2.empty() && rand() % 10 < 4) sonidoToca(pBounce.sFuego2, C_EFECTO, false, 1.33f);
     disparaArg("OnWeaponFired", "Jumper"); apunta("  combate: Bounce() hacia %.0f grados%s\n", ang * 57.2958f, obj >= 0 ? " (fijado)" : "");
 }
 static void bouncePaso(float dt) {
@@ -173,7 +176,7 @@ static const float BLINK_DURA = .1f;        // APROXIMADO: el proyectil Blink ti
 static void empiezaBlink(V2 p, float ang) {
     const PoderDatos& d = pBlink; blinkE.activo = true; blinkE.d = {cosf(ang), -sinf(ang)}; blinkE.falta = d.alcance; blinksG++;
     if (!d.fxFuego.empty()) fxPonEn(d.fxFuego, p.x, p.y);
-    if (!d.sFuego.empty()) sonidoToca(d.sFuego, C_EFECTO, false); if (!d.sFuego2.empty() && rand() % 10 < 4) sonidoToca(d.sFuego2, C_VOZ, false);
+    if (!d.sFuego.empty()) sonidoToca(d.sFuego, C_EFECTO, false); if (!d.sFuego2.empty() && rand() % 10 < 4) sonidoToca(d.sFuego2, C_EFECTO, false, 1.33f);
     disparaArg("OnWeaponFired", "Blink");
     apunta("  combate: Blink desde (%.0f, %.0f) hacia %.0f grados\n", p.x, p.y, ang * 57.2958f);
 }

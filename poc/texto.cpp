@@ -2,8 +2,13 @@
 // y textos del idioma (textos.py). Se dibuja en una capa de interfaz encima de la escena, en pixeles de 960x544.
 // Medidas como SpriteFont.InternalDraw: kerning.X antes, el recorte (caja) desplaza la letra, kerning.Y + Z + espacio despues.
 #include <unordered_map>
+#include <unordered_set>
 struct Letra { int16_t r[4], c[4]; float k[3]; };
-struct Fuente { GLuint tex = 0; int w = 0, h = 0, inter = 0; float esp = 0; std::unordered_map<uint32_t, Letra> l; bool ok = false; };
+// tex2/w2/h2/deOrig: con una .ttf del menu MODS (mods.cpp), las letras que no trae salen de la textura de la original
+struct Fuente { GLuint tex = 0; int w = 0, h = 0, inter = 0; float esp = 0; std::unordered_map<uint32_t, Letra> l; bool ok = false;
+    GLuint tex2 = 0; int w2 = 0, h2 = 0; std::unordered_set<uint32_t> deOrig; };
+static inline void letraTex(const Fuente& f, uint32_t c, GLuint& t, float& w, float& h) {
+    if (f.tex2 && f.deOrig.count(c)) { t = f.tex2; w = (float)f.w2; h = (float)f.h2; } else { t = f.tex; w = (float)f.w; h = (float)f.h; } }
 static Fuente fuenteChica, fuenteGrande;            // RalewaySemiBold22 (SmallLetters) y RalewaySemiBold32 (UiText)
 static std::unordered_map<std::string, std::string> textosJuego;
 static bool cargaFuente(Fuente& f, const char* nom) {
@@ -60,8 +65,8 @@ static void escribe(const Fuente& f, const std::string& s, float x, float y, uin
         uint32_t c = utf8(p); if (c == '\n') { x = x0; y += f.inter * esc; continue; }
         auto it = f.l.find(c); if (it == f.l.end()) { it = f.l.find('?'); if (it == f.l.end()) continue; }
         const Letra& L = it->second; x += L.k[0] * esc;
-        if (L.r[2] > 0) { float gx = x + L.c[0] * esc, gy = y + L.c[1] * esc;
-            cuadroUI(f.tex, gx, gy, gx + L.r[2] * esc, gy + L.r[3] * esc, L.r[0] / (float)f.w, L.r[1] / (float)f.h, (L.r[0] + L.r[2]) / (float)f.w, (L.r[1] + L.r[3]) / (float)f.h, c2); }
+        if (L.r[2] > 0) { float gx = x + L.c[0] * esc, gy = y + L.c[1] * esc; GLuint t; float tw, th; letraTex(f, it->first, t, tw, th);
+            cuadroUI(t, gx, gy, gx + L.r[2] * esc, gy + L.r[3] * esc, L.r[0] / tw, L.r[1] / th, (L.r[0] + L.r[2]) / tw, (L.r[1] + L.r[3]) / th, c2); }
         x += (L.k[1] + L.k[2] + f.esp) * esc;
     }
 }

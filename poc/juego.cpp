@@ -1,7 +1,7 @@
 // Hito 1 del port: Red se mueve con el stick por Welcome01, con colisiones, camara y orden de dibujo.
 // Reutiliza el dibujo de la prueba 6 (escena.cpp). Datos: escena/Welcome01.bin (escena.py), port1/Welcome01.bin (mapas.py)
 // y port1/Muse{Idle,Run,Stop}.vta (bik2vta al 67 %).
-// Mandos: stick izquierdo o cruceta = andar; SELECT = vista cercana / original; START = salir.
+// Mandos: stick izquierdo o cruceta = andar; START = menu MODS (fuente, subtitulos, vista, salir).
 #define JUEGO
 #include "escena.cpp"
 #ifdef __vita__
@@ -96,6 +96,9 @@ static void pilotoHacia(V2 p, V2 meta, float dt, float& sx, float& sy) {
 #include "hud.cpp"
 #include "terminal.cpp"
 #include "mejora.cpp"
+#include "mundo.cpp"
+#include "mods.cpp"
+#include "partida.cpp"
 static int numDir(float a, int dirs) {             // con el angulo isometrico inverso
     // imagen 0 = hacia la derecha y en sentido antihorario (comprobado sacando las imagenes de MuseRun.bik)
     float iso = angulo(atan2f(sinf(a) * COS_ISO, cosf(a) * SIN_ISO)), paso = 6.2831853f / dirs;
@@ -141,7 +144,7 @@ int main() {
     memoria("con todo");
 
     V2 p{23337.7f, 15255.0f}; int n0; V2 e0 = empuje(p, &n0);
-    sonidoInicia(); iniciaUI(); capaUI = enviaUI; cargaFuente(fuenteChica, "RalewaySemiBold22"); cargaFuente(fuenteGrande, "RalewaySemiBold32"); cargaTextos("es"); cargaFx("Welcome01j"); cargaHud(); cargaSubtitulos("es"); cargaUsables(); cargaIA();
+    sonidoInicia(); iniciaUI(); capaUI = enviaUI; cargaFuente(fuenteChica, "RalewaySemiBold22"); cargaFuente(fuenteGrande, "RalewaySemiBold32"); modsInicia(); cargaTextos("es"); cargaFx("Welcome01l"); cargaHud(); cargaSubtitulos("es"); cargaUsables(); cargaIA();
     G.red = &p; uint64_t tg = us(); bool okG = guionesInicia("Welcome01"); fxUnidades(); preparaIA(); preparaPoderes(); nota("guiones %s en %.1f s; Red en (%.0f, %.0f)\n", okG ? "listos" : "SIN guiones", (us() - tg) / 1e6, p.x, p.y);
     nota("Red empieza en (%.1f, %.1f); toca %d obstaculos, empuje (%.1f, %.1f)\n", p.x, p.y, n0, e0.x, e0.y);
     sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG_WIDE);
@@ -152,12 +155,20 @@ int main() {
     for (;;) {
         tsIni = us();
         SceCtrlData c; sceCtrlPeekBufferPositive(0, &c, 1); uint32_t nuevo = c.buttons & ~antes; antes = c.buttons;
-        if (c.buttons & SCE_CTRL_START) { notaDiferida = false; notaVuelca(); break; }
-        if (nuevo & SCE_CTRL_SELECT) { cerca = !cerca; nota("vista %s\n", cerca ? "cercana" : "original"); }
+#ifndef __vita__
+        if (pcSalir) modsSalir = true;          // PC: ventana cerrada o fin de DURACION
+#endif
+        if (modsSalir) { notaDiferida = false; notaVuelca(); break; }
+        // menu MODS: mientras esta abierto el juego no recibe mando ni avanza el tiempo
+        static float dtMods = 0; { uint64_t tm = us(); static uint64_t tmA = tm; dtMods = std::min(.1f, (tm - tmA) / 1e6f); tmA = tm; }
+        { static bool intentada = false; if (!mapaSiguiente.empty() && !intentada) { intentada = true; guardaPartida(mapaSiguiente); } }
+        bool enMods = modsPaso(nuevo, dtMods); cerca = modVista == 0;
+        if (enMods) { nuevo = 0; c.buttons = 0; c.lx = c.ly = c.rx = c.ry = 128; }
         uint64_t ahora = us(); float dt = std::min(1 / 30.f, (ahora - tf) / 1e6f); tf = ahora;
 #ifndef __vita__
-        if (pcRapido) dt = 1 / 60.f; pcReloj += dt;          // PC: paso fijo, tan rapido como se pueda
+        if (pcRapido) { dt = 1 / 60.f; for (int k = 0; k < 400 && pcSonReloj >= 0 && pcSonReloj < pcReloj - .1; k++) sceKernelDelayThread(100); } pcReloj = pcReloj + dt;          // PC: paso fijo, tan rapido como se pueda
 #endif
+        if (enMods) dt = 0;
         // GamePadHandler: zona muerta 0,425 y despues siempre a toda velocidad; la cruceta tambien vale
         float sx = (c.lx - 128) / 127.5f, sy = (128 - c.ly) / 127.5f;
         if (sx * sx + sy * sy < ZONA * ZONA) {
@@ -187,6 +198,8 @@ int main() {
         // la lleva hacia la primera pelea (Suppressor_Tutorial, 25987, 14217) y, si se atasca, prueba a rodear la pared
         static int piloto = -1; static float pT = 0, pX = 0, pLibre = 0, pAt = 0, pGiro = 0, pTGiro = 0; static bool pVio = false; static V2 pAnt; static int pIntentos = 0;
         static bool pVisto13 = false;     // ya se ha visto al grupo de la pelea de turno (fases 13 y 14)
+        static bool pVuelta16 = false;     // fase 16: vuelto al candado 50827 tras resolver el artefacto
+        static int pNot10 = 0;            // 0: primero la de noticias (40281); 1: luego la del tiempo (40280), que permite la emboscada
         static bool pPruebaN = false;      // CUADRADO: prueba de la pelea final (EnemyN, el Demolisher) sin el tramo de en medio
         static bool pilotoUsado = false;      // una vez por partida: despues TRIANGULO es Spark()
         if ((nuevo & (SCE_CTRL_TRIANGLE | SCE_CTRL_SQUARE)) && piloto < 0 && !pilotoUsado && !cartas.count("ClusterbombGP")) { pilotoUsado = true; pPruebaN = (nuevo & SCE_CTRL_SQUARE) != 0; piloto = 0; pT = pX = pLibre = 0; pVio = false; nota("piloto: empieza%s\n", pPruebaN ? " (prueba: pelea final)" : ""); nuevo &= ~(SCE_CTRL_TRIANGLE | SCE_CTRL_SQUARE); }
@@ -322,8 +335,19 @@ int main() {
                 else if (paso16 == 0) { float d925 = hypotf(30830 - p.x, 5419 - p.y);
                     if (d925 < 600) { nota("piloto: en el pasillo (925) en %.1f s\n", pT); paso16 = 1; pT = 0; }
                     else if (listo) { if (dd > 120) pilotoHacia(p, meta, dt, sx, sy); if (dd < 170 && (pX += dt) >= 1) { pX = 0; nuevo |= SCE_CTRL_CROSS; nota("piloto: X junto al candado 40162 (a %.0f)\n", dd); } } }
-                else if (paso16 == 1) { if (banderas["ContraptionLineOK"]) { nota("piloto: artefacto del virus resuelto en %.1f s\n", pT); paso16 = 2; pT = 0; }
-                    else if (listo) { if (dd > 90) pilotoHacia(p, meta, dt, sx, sy); else if ((pX += dt) >= 2) { pX = 0; nuevo |= SCE_CTRL_CROSS; nota("piloto: X en el candado 50827\n"); } } }
+                else if (paso16 == 1) { static int pU16 = 0; static float pR16 = 0; pR16 += dt;
+                    auto ia = porId.find(50827), ib = porId.find(50826); bool hay = ia != porId.end() && ib != porId.end();
+                    if (banderas["ContraptionLineOK"]) { nota("piloto: artefacto del virus resuelto en %.1f s (%s)\n", pT, pU16 >= 2 ? "con Turn()" : "candado a candado"); paso16 = 2; pT = 0; }
+                    else if (hay && pT < 40 && fase == F_PLANEA && !G.sinMando) {        // planear: 50827, 50826 y ejecutar
+                        V2 q = lugar(pU16 == 0 ? ia->second : ib->second); float dq = hypotf(q.x - p.x, q.y - p.y);
+                        if (pU16 < 2 && dq > 70) { float a = atan2f(-(q.y - p.y), q.x - p.x); sx = cosf(a); sy = sinf(a); }
+                        else if (pU16 < 2 && pR16 > .4f) { pR16 = 0; nuevo |= SCE_CTRL_CROSS; nota("piloto: Turn(): usar %d planeado (barra %.0f)\n", pU16 ? 50826 : 50827, barra); pU16++; }
+                        else if (pU16 >= 2 && pR16 > .6f) { pR16 = 0; nuevo |= SCE_CTRL_RTRIGGER; nota("piloto: Turn(): ejecuta los dos candados\n"); pU16 = 3; }
+                        if (barra <= 5 && pU16 < 2 && pR16 > .6f) { pR16 = 0; nuevo |= SCE_CTRL_RTRIGGER; pU16 = 0; } }
+                    else if (hay && pT < 40 && listo && dd <= 200 && puedeTurn() && pR16 > 1.5f) { pR16 = 0; pU16 = 0; nuevo |= SCE_CTRL_RTRIGGER; nota("piloto: R junto al artefacto\n"); }
+                    else if (listo && (pT >= 40 || !hay || dd > 200)) { if (dd > 90) pilotoHacia(p, meta, dt, sx, sy); else if ((pX += dt) >= 2) { pX = 0; nuevo |= SCE_CTRL_CROSS; nota("piloto: X en el candado 50827\n"); } } }
+                else if (paso16 == 2 && !pVuelta16 && porId.count(50827)) {      // tras el Turn() Red queda junto a 50826: vuelve al 50827, desde donde sigue el camino
+                    V2 q = lugar(porId[50827]); if (hypotf(q.x - p.x, q.y - p.y) < 90 || pT > 15) { pVuelta16 = true; nota("piloto: de vuelta en el candado 50827 (%.1f s)\n", pT); } else if (listo) pilotoHacia(p, q, dt, sx, sy); }
                 else if (paso16 == 2) { if (cartas.count("Blink") && listo) { nota("piloto: Blink conseguido en %.1f s\n", pT); paso16 = 3; pT = 0; }
                     else if (listo) { if (dd > 90) pilotoHacia(p, meta, dt, sx, sy); else if ((pX += dt) >= 1) { pX = 0; nuevo |= SCE_CTRL_CROSS; nota("piloto: X junto al cuerpo 50776 (a %.0f)\n", dd); } } }
                 else if (paso16 == 3) { if (listo && (tB16 += dt) > 1.5f) { tB16 = 0; float a = nB16 % 2 ? 3.1416f : 0; sx = cosf(a); sy = sinf(a); nuevo |= SCE_CTRL_CIRCLE;
@@ -369,7 +393,7 @@ int main() {
                     { std::map<std::string, int> fv; for (auto& v : fxVivas) if (v.fijo) fv[fxAnims[v.a].nom + (fxLargo(fxAnims[v.a]) <= 0 ? "(bucle)" : "")]++; for (auto& q : fv) nota("piloto: efecto fijo vivo: %s x%d\n", q.first.c_str(), q.second); }
                     for (size_t k = 0; k < cosas.size(); k++) { float ex = cosas[k].x - p.x, ey = cosas[k].y - p.y; if (cosas[k].activa && k < vivas.size() && (vivas[k].tipo >= 0 || vivas[k].huevo >= 0) && ex * ex + ey * ey < 900 * 900)
                         nota("piloto: cerca: %u %s en (%.0f, %.0f): tipo %d, huevo %d, vida %.0f, fin %.2f\n", cosas[k].id, cosas[k].nombre.c_str(), cosas[k].x, cosas[k].y, vivas[k].tipo, vivas[k].huevo, vivas[k].vida, vivas[k].fin); } }
-                else if (piloto == 11 && !pCerca11) { if (!bloq && fase == F_NADA) { float dx = 30283 - p.x, dy = 12130 - p.y; float a = atan2f(-dy, dx); sx = cosf(a); sy = sinf(a); } }
+                else if (piloto == 11 && !pCerca11) { if (!bloq && fase == F_NADA) pilotoHacia(p, {30283, 12130}, dt, sx, sy); }
                 else if (piloto == 14 && pVisto13 && !quedaO && pT > 3) { nota("piloto: EnemyN (Demolisher) acabado en %.1f s; Red %.0f; espera la mejora\n", pT, redVida); piloto = 17; pT = pX = 0; }
                 else if (piloto == 13 && pVisto13 && !quedaO && pT > 3) { nota("piloto: EnemyM (Popper) acabado en %.1f s; Red %.0f; va al candado 40162\n", pT, redVida); piloto = 16; pT = pX = 0; }
                 else if (piloto == 12) {         // al poster: ruta del plano, X en 1252 y quieta mientras dura la escena (InteractiveScene "linger") hasta PosterGazed
@@ -418,9 +442,14 @@ int main() {
                          float a = atan2f(-dy, dx); sx = cosf(a) * .5f; sy = sinf(a) * .5f; } } }     // apunta con el stick al pulsar X (sin pasar de la zona muerta no anda)
                 else if (piloto == 10 && pVisto > 0) {      // terminal: X para avanzar y votar (A), CIRCULO para salir de los resultados
                     pVisto += dt; static float pB = 0;
-                    if (termAbierta) { if ((pB += dt) > 1.5f) { pB = 0; int q = termPide(); nuevo |= q == 2 ? SCE_CTRL_CIRCLE : SCE_CTRL_CROSS; nota("piloto: terminal: %s\n", q == 2 ? "CIRCULO" : "X"); } }
-                    else { static float pCerr = 0; if ((pCerr += dt) > 2) { pCerr = 0; nota("piloto: terminal acabada: Red (%.0f, %.0f), sinMando %d, AllowAmbush %d; va a 40309\n", p.x, p.y, (int)G.sinMando, (int)banderas["AllowAmbush"]); piloto = 11; pT = pX = 0; } }
+                    if (termAbierta) { if ((pB += dt) > 1.5f) { pB = 0; int q = termPide(); if (q) nuevo |= q == 2 ? SCE_CTRL_CIRCLE : SCE_CTRL_CROSS; if (q) nota("piloto: terminal: %s\n", q == 2 ? "CIRCULO" : "X"); } }
+                    else { static float pCerr = 0; if ((pCerr += dt) > 2) { pCerr = 0;
+                        if (pNot10 == 0) { pNot10 = 1; pVisto = 0; pX = 0; nota("piloto: terminal de noticias acabada (reloj %.1f s); va a la del tiempo 40280\n", relojPiloto()); }
+                        else { nota("piloto: terminal acabada: Red (%.0f, %.0f), sinMando %d, AllowAmbush %d; va a 40309\n", p.x, p.y, (int)G.sinMando, (int)banderas["AllowAmbush"]); piloto = 11; pT = pX = 0; } } }
                 }
+                else if (piloto == 10 && pVisto == 0 && pNot10 == 0 && porId.count(40281) && !bloq && fase == F_NADA) {      // a la de noticias
+                    V2 q = lugar(porId[40281]); float dd = hypotf(q.x - p.x, q.y - p.y);
+                    if (dd > 90) pilotoHacia(p, q, dt, sx, sy); else if ((pX += dt) >= 1) { pX = 0; nuevo |= SCE_CTRL_CROSS; pVisto = dt; int c1 = porId[40281]; nota("piloto: X junto a 40281 (a %.0f, reloj %.1f s): activa %d, apagada %d, en la lista %d, usable cerca %d\n", dd, relojPiloto(), (int)cosas[c1].activa, (int)noUsables.count(c1), (int)(std::find(conOnUsed.begin(), conOnUsed.end(), c1) != conOnUsed.end()), usableCerca(p, false)); } }
                 else if (!bloq && fase == F_NADA && pVisto == 0) {
                     V2 q = ruta[pPaso]; float dx = q.x - p.x, dy = q.y - p.y, dd = sqrtf(dx * dx + dy * dy);
                     if (pPaso < nr - 1 && dd < 40) pPaso++;
@@ -449,6 +478,7 @@ int main() {
         // Mask() planeado (CanFireWhilePlanning, SingleFireInPlanning): uno por turno; sale al ejecutar, en su punto
         if ((nuevo & bMask) && fase == F_PLANEA && !G.sinMando && pMask.ok && armasSi) { bool ya = turnoTiene(5);
             if (!ya) turnoAtaca(p, ang, 5, pMask.coste); nuevo &= ~bMask; }
+        if ((nuevo & SCE_CTRL_CROSS) && fase == F_PLANEA && !G.sinMando && turnoUsa(p, usableCerca(p, true))) nuevo &= ~SCE_CTRL_CROSS;      // usar, planeado
         if ((nuevo & bCrash) && fase == F_PLANEA && !G.sinMando && puedeCrash() && !(bCrash == SCE_CTRL_CROSS && hayUsable(p))) { if (sx || sy) ang = angulo(atan2f(sy, sx)); apuntaCrash(p, ang); cosm = ang; turnoAtaca(p, ang, 0); nuevo &= ~bCrash; }
         if ((nuevo & bBounce) && fase == F_PLANEA && !G.sinMando && pBounce.ok && armasSi) {
             if (sx || sy) ang = angulo(atan2f(sy, sx)); apuntaArma(p, ang, pBounce.alcanceFijar, pBounce.arcoFijar); cosm = ang; turnoAtaca(p, ang, 4, pBounce.coste); nuevo &= ~bBounce; }
@@ -467,7 +497,7 @@ int main() {
         if ((nuevo & bCrash) && fase != F_RECUPERA && fase != F_EJECUTA && !crash && aCarga >= 0 && aFuego >= 0 && banderas["PlayerArmed"] && puedeCrash() && !G.sinMando && !G.redVa && !(ag >= 0 && animsG[ag].bloquea) && !(bCrash == SCE_CTRL_CROSS && hayUsable(p))) {
             if (sx || sy) ang = angulo(atan2f(sy, sx));
             apuntaCrash(p, ang); cosm = ang; crash = 1; armaR = 0; tCarga = 0; ag = aCarga; paso = 0; tPaso = 0; quitaMascara("Crash()");
-            sonidoToca("SFX/Player Sounds/Weapon_Slam_Charge", C_EFECTO, false); if (rand() % 10 < 3) sonidoToca("SFX/Player Sounds/Vocalizations/Muse_Attack_Pull", C_VOZ, false);
+            sonidoToca("SFX/Player Sounds/Weapon_Slam_Charge", C_EFECTO, false); if (rand() % 10 < 3) sonidoToca("SFX/Player Sounds/Vocalizations/Muse_Attack_Pull", C_EFECTO, false, 1.33f);
         }
         // ---- Spark() (TRIANGULO, ClusterbombGP) y Blink (CIRCULO), en tiempo real (poderes.cpp) ----
         auto objetivoDe = [&](V2 o, float& a, float alc, float arco) { int obj = -1; if (apuntaArma(o, a, alc, arco)) { float mejor = 1e9f;      // el fijado: el mas cercano en esa direccion
@@ -539,7 +569,7 @@ int main() {
         const float kEj = fase == F_EJECUTA ? MUNDO_EJ * RED_EJ : 1;      // al ejecutar, Red va a 6x: carga y retraso tambien
         if (crash == 1) tCarga += dt * kEj;
         if (crash == 1 && ag == aCarga && animsG[ag].pasos[paso].second > 100000 && (armaR == 0 || tCarga >= BREACH_CARGA)) { if (fase == F_EJECUTA && armaR == 0) apuntaCrash(p, ang); crash = 2; ag = aFuego; paso = 0; tPaso = 0; tCrash = 0; balaHecha = false; fxPon("SlamFlash", -1);
-            if (armaR == 0) sonidoToca("SFX/Player Sounds/Weapon_Slam_Fire2", C_EFECTO, false); sonidoToca("SFX/Player Sounds/Vocalizations/Muse_Attack_Light", C_VOZ, false); }
+            if (armaR == 0) sonidoToca("SFX/Player Sounds/Weapon_Slam_Fire2", C_EFECTO, false); sonidoToca("SFX/Player Sounds/Vocalizations/Muse_Attack_Light", C_EFECTO, false, 1.33f); }
         if (crash == 2 && !balaHecha && (tCrash += dt * kEj) >= (armaR ? BREACH_RETRASO : CRASH_RETRASO)) { balaHecha = true; if (armaR) disparaBreach(p, ang); else disparaCrash(p, ang); }
         if (atacandoEj && !blinkE.activo && ag != aSpark && ag != aBlinkSale && (crash == 0 || (crash == 2 && balaHecha && ag != aFuego))) atacandoEj = false;
         if (ag >= 0) {                  // SlideAnimation: cada paso dura n/60 s; al acabar, bucle, la siguiente o vuelta al reposo
@@ -561,17 +591,19 @@ int main() {
             if (!anda) { nota("%s", diario.c_str()); diario.clear(); traza = 0; }
         }
         { static bool movia; bool mueve = (c.lx - 128) * (c.lx - 128) + (c.ly - 128) * (c.ly - 128) > 54 * 54; G.entrada = (nuevo & ~(SCE_CTRL_TRIANGLE | SCE_CTRL_SELECT)) || (mueve && !movia); movia = mueve; }
-        G.usar = nuevo & SCE_CTRL_CROSS; G.planea = fase == F_PLANEA; uint64_t tg2 = us(); uint64_t tsSube = tg2 - tsRed; float dtJ = mejoraPausa() ? 0 : dt; if (okG) guionesPaso(dtJ); { float dm = turnoDtMundo(dtJ); combatePaso(dm, fase == F_PLANEA ? redFija : p); poderesPaso(dm); fxPaso(dm); } turnoPaso(dtJ); tGui += us() - tg2; tsLog = us() - tg2; uint64_t tsUI0 = us();
+        G.usar = nuevo & SCE_CTRL_CROSS; G.planea = fase == F_PLANEA; uint64_t tg2 = us(); uint64_t tsSube = tg2 - tsRed; float dtJ = mejoraPausa() ? 0 : dt; if (okG) guionesPaso(dtJ); mundoPaso(dtJ); { float dm = turnoDtMundo(dtJ); combatePaso(dm, fase == F_PLANEA ? redFija : p); poderesPaso(dm); fxPaso(dm); } turnoPaso(dtJ); tGui += us() - tg2; tsLog = us() - tg2; uint64_t tsUI0 = us();
         for (auto& k : red.c) k = (k & 0xffffff) | (uint32_t)((k >> 24) * G.redOpac) << 24;
         if (redGolpe > 0) for (auto& k : red.c) k = (k & 0xff0000ff) | 0x0000ff | ((uint32_t)(((k >> 8) & 255) * .4f) << 8) | ((uint32_t)(((k >> 16) & 255) * .4f) << 16);
         if (redOculta > 0) for (auto& k : red.c) k = (k & 0xffffff) | (uint32_t)((k >> 24) * (1 - maskOpac)) << 24;      // Mask(): STEALTH Modifier
         red.on = G.redOpac > 0;
         if (fase == F_PLANEA) for (auto& k : fantasma.c) k = (k & 0xffffff) | (uint32_t)(255 * .4f) << 24;      // FocusOpacity 0,4: la Red que se queda; la que se mueve, entera
         vista((cerca ? 1440 : 1920) / G.zoom);
-        static V2 cam = p; V2 meta = G.camFija ? G.cam : p; float kc = G.camFija ? std::min(1.f, dt * 3) : 1; cam.x += (meta.x - cam.x) * kc; cam.y += (meta.y - cam.y) * kc;
+        static V2 cam = p; V2 meta = G.camFija ? G.cam : p; float kc = G.camFija ? std::min(1.f, dt * 3) : 1; cam.x += (meta.x - cam.x) * kc; cam.y += (meta.y - cam.y) * kc; V2 camQ = cam; { V2 s = sacudePaso(dt); cam.x += s.x; cam.y += s.y; }
         flyPaso(dt, cam.x, cam.y, VW, VH); flyDibuja(cam.x, cam.y, 960 / VW);
         auto aPant = [&](float x, float y, float& sx, float& sy) { sx = 480 + (x - cam.x) * 960 / VW; sy = 272 + (y - cam.y) * 544 / VH; };
-        fxDibuja(lugar, aPant, 960 / VW, p); combateDibuja(aPant, 960 / VW); poderesDibuja(aPant, 960 / VW); turnoDibuja(aPant, 960 / VW, dt); hudDibujaTodo(dt); termDibuja(dt); mejoraDibuja(dt);
+        fxDibuja(lugar, aPant, 960 / VW, p); combateDibuja(aPant, 960 / VW); poderesDibuja(aPant, 960 / VW); zonaDibuja(aPant, dt); turnoDibuja(aPant, 960 / VW, dt);
+        marcoDibuja(dt); if (!termAbierta && !mejoraPausa()) usoDibuja(aPant, 960 / VW, dt, !G.sinMando && (fase == F_NADA || fase == F_PLANEA) && banderas["PlayerArmed"]); hudDibujaTodo(dt);
+        vidDibuja(1, dt); fxEnPantalla = true; fxDibuja(lugar, aPant, 960 / VW, p); fxEnPantalla = false; textosDibuja(aPant, 960 / VW, dt); termDibuja(dt); mejoraDibuja(dt); subtitulosDibuja(dt); finDibuja(dtMods); modsDibuja();
         // ficha de la cosa con CustomInfo mas cercana a Red (PlayerUI.SetupThing: nombre y lineas en SmallLetters); aspecto aproximado
         { int mejor = -1; float md = 260 * 260;
           for (auto& e : infoCosas) { if (e.second.empty() || e.first < 0 || !cosas[e.first].activa || infoApagada.count(e.first)) continue; V2 q = lugar(e.first); float d2 = (q.x - p.x) * (q.x - p.x) + (q.y - p.y) * (q.y - p.y); if (d2 < md) { md = d2; mejor = e.first; } }
@@ -589,7 +621,7 @@ int main() {
             rectUI(sx2, sy2, x0 - 8, sy2 + 1, 0xffffffff, fichaV * .8f);
             for (size_t i = 0; i < ls.size(); i++) escribe(fuenteChica, ls[i], x0, y0 + fila * (i + (conNom ? 1 : 0)) + (conNom ? 8 : 0), 0xffd8c8a0, esc, fichaV);
           } }
-        uint64_t tc = us(); tsUI = tc - tsUI0; dibuja(cam.x, cam.y, OCULTA | BLOOM, r); cpu += us() - tc;      // camara centrada en Red, como el original
+        uint64_t tc = us(); tsUI = tc - tsUI0; dibuja(cam.x, cam.y, OCULTA | BLOOM, r); cam = camQ; cpu += us() - tc;      // camara centrada en Red, como el original
         uint64_t t = us(); double ms = (t - t0) / 1000.; t0 = t;
         if (f > 5) { suma += ms; peor = std::max(peor, ms); if (ms > 17.5) lentos++; }
         if (ms > 20 && lentosD.size() < 1500) { char b[200]; snprintf(b, sizeof b, "    lento %.1f ms: antes de Red %.1f, Red+imagen %.1f (lz4 %.1f, subir %.1f), guiones/combate/fx %.1f, preparar dibujo %.1f, dibujar %.1f; %d efectos, %d rayos\n",
@@ -597,7 +629,7 @@ int main() {
         if (++f % 600 == 0) {
             nota("esperas %d | f %d: Red (%.0f, %.0f) %s dir %d | %.2f ms de media, peor %.1f, %d lentos | dibuja (CPU hasta el swap) %.2f ms\n", esperas, f, p.x, p.y,
                  est == RUN ? "corre" : est == STOP ? "frena" : est == FIDGET ? "espera" : "quieta", numDir(cosm, B.dirs), suma / 594, peor, lentos, cpu / 600000.);
-            if (okG) guionesInforme(); combateInforme(); nota("%s", turnoInforme().c_str()); nota("%s", hudInforme().c_str()); nota("%s", termInforme().c_str()); nota("%s", mejoraInforme().c_str()); if (!lentosD.empty()) { nota("%s", lentosD.c_str()); lentosD.clear(); } notaVuelca(); nota("  guiones %.2f ms por fotograma\n", tGui / 600000.); tGui = 0;
+            if (okG) guionesInforme(); combateInforme(); nota("%s", turnoInforme().c_str()); nota("%s", hudInforme().c_str()); nota("%s", termInforme().c_str()); nota("%s", mejoraInforme().c_str()); nota("%s", mundoInforme().c_str()); if (!lentosD.empty()) { nota("%s", lentosD.c_str()); lentosD.clear(); } notaVuelca(); nota("  guiones %.2f ms por fotograma\n", tGui / 600000.); tGui = 0;
             suma = peor = cpu = 0; lentos = 0; f = 0;
         }
     }

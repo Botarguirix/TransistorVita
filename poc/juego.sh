@@ -38,7 +38,7 @@ if [ "$2" = poderes ]; then          # Spark() y Blink (poderes.cpp): video Muse
 fi
 if [ "$2" = fx ] || [ "$2" = demolisher ] || [ "$2" = poderes ] || [ "$2" = bounce ]; then               # efectos y animaciones de objetos (fx.py; g: con los de Breach; h: con la onda del Demolisher)
   $A fs mkdir --yes $D/port3 </dev/null >/dev/null 2>&1; $A fs mkdir --yes $D/port3/fx </dev/null >/dev/null 2>&1
-  up $P/datos/port1/Fx_Welcome01j.bin $D/port3/fx/Fx_Welcome01j.bin
+  up $P/datos/port1/Fx_Welcome01l.bin $D/port3/fx/Fx_Welcome01l.bin
 fi
 if [ "$2" = ataque ]; then            # Crash(): video de ataque de Red (bik2vta al 67 %) y sus tiempos (anims.py MuseCharge MuseFire MuseReturnToIdle), y los efectos
   $A fs mkdir --yes $D/port3 </dev/null >/dev/null 2>&1; $A fs mkdir --yes $D/port3/fx </dev/null >/dev/null 2>&1
@@ -77,9 +77,22 @@ fi
 if [ "$2" = sonidos ] || [ "$2" = ia ] || [ "$2" = bounce ] || [ "$2" = demolisher ] || [ "$2" = poderes ] || [ "$2" = combate ] || [ "$2" = turn ] || [ "$2" = sonturn ]; then          # los de la intro (todos: sonidos.py los saca en datos/son)
   $A fs mkdir --yes $D/port3 </dev/null >/dev/null 2>&1; $A fs mkdir --yes $D/port3/son </dev/null >/dev/null 2>&1
   # SONIDOS=SonidosN.txt (la consola no deja sobrescribir); sube los de datos/son_efectos.txt que no esten en datos/son_subidos.txt
-  up $P/datos/son/Sonidos.txt $D/port3/son/${SONIDOS:-Sonidos10.txt}
+  up $P/datos/son/Sonidos.txt $D/port3/son/${SONIDOS:-Sonidos11.txt}
   [ -n "$BLOOM" ] && up $P/datos/port1/Bloom.txt $D/port3/Bloom.txt
   for s in $(grep -vxF -f $P/datos/son_subidos.txt $P/datos/son_efectos.txt); do up $P/datos/son/$s $D/port3/son/$s >/dev/null && echo $s >> $P/datos/son_subidos.txt; done; echo "sonidos subidos"
+fi
+if [ "$2" = ia4 ]; then              # solo IA4 (datos de armas y unidades: ia.py); en la prueba 81 la .48 no la tenia
+  $A fs mkdir --yes $D/port3/hud </dev/null >/dev/null 2>&1
+  up $P/datos/hud/IA.txt $D/port3/hud/IA4.txt
+fi
+if [ "$2" = hito7 ]; then            # hito 7: sonidos (Sonidos11 y Paquete11 con los efectos que no estaban subidos: paquete_son.py), efectos l (fx.py),
+  # zonas de pelea (arenas.py) y videos de la terminal y del fin de pelea (videoui.py)
+  $A fs mkdir --yes $D/port3 </dev/null >/dev/null 2>&1; for d in son fx hud; do $A fs mkdir --yes $D/port3/$d </dev/null >/dev/null 2>&1; done
+  up $P/datos/son/Sonidos.txt $D/port3/son/Sonidos11.txt
+  up $P/datos/hud/Arenas.txt $D/port3/hud/Arenas.txt
+  up $P/datos/port1/Fx_Welcome01l.bin $D/port3/fx/Fx_Welcome01l.bin
+  up $P/datos/term/VidUI.bin $D/port3/hud/VidUI.bin
+  up $P/datos/son/Paquete11.pak $D/port3/son/Paquete11.pak
 fi
 up $P/build/trjuego.vpk ux0:downloads/trjuego$N.vpk
 $A app close TRSPOC001 </dev/null >/dev/null 2>&1
@@ -110,6 +123,11 @@ if [ -n "$PILOTO" ]; then      # piloto del juego (TRIANGULO): pasa la intro sol
   BOTON=$P/tri.json; [ "$PRUEBA" = demolisher ] && BOTON=$P/cuadrado.json
   for k in 1 2 3 4 5; do sleep 3; $A input submit $BOTON </dev/null >/dev/null 2>&1; done      # la carga tarda distinto cada vez; el juego ignora las de mas
   for k in $(seq 1 ${CAPS:-20}); do sleep 3; $A screen capture --output $O/j${N}_p$k.jpg </dev/null >/dev/null 2>&1; done
+  if [ -n "$MENU" ]; then        # hito 8: al acabar, START abre el menu MODS; DERECHA cambia de fuente (capturas m1..m4)
+    $A input submit $P/start.json </dev/null >/dev/null 2>&1; sleep 2; $A screen capture --output $O/j${N}_m1.jpg </dev/null >/dev/null 2>&1
+    for k in 2 3 4; do $A input submit $P/derecha.json </dev/null >/dev/null 2>&1; sleep 2; $A screen capture --output $O/j${N}_m$k.jpg </dev/null >/dev/null 2>&1; done
+    $A input submit $P/start.json </dev/null >/dev/null 2>&1; sleep 2
+  fi
 else
 sleep 4      # la intro no admite mando hasta ALLOW_FIRST_INPUT (unos 4 s tras cargar)
 # intro: X empieza; capturas a lo largo de la escena; X otra vez saca la espada; TRIANGULO, recorrido

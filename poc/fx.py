@@ -157,6 +157,9 @@ for w in ('ClusterbombGP', 'Blink', 'Jumper', 'Hide'):
     efs = [e.get('BackFx') for e in WD[w].findall('Effect')]      # Hide: StealthCloudSpawner (HideStealth)
     for g in [anim(hereda(WD, w, 'FireFx'))] + [anim(e) for e in efs if e] + [anim(hereda(PD, q, k)) for q in prs for k in ('Graphic', 'DetonateGraphic', 'DissipateGraphic')]:
         if g: pedidas.add(g)
+# resumen al acabar una pelea (CombatScripts: CombatEndPresentation): enemigos del mapa, marca y barra de experiencia; y la niebla de Mask()
+for n in ['CombatOver_' + u for u in ('Suppressor', 'Speeder', 'Popper', 'Demolisher')] + ['CombatOver_Checkoff', 'CombatOver_XpPipFull', 'CombatOver_XpPipEmpty', 'StealthCloud', 'Terminal_FashionWeek01', 'Terminal_FashionWeek03', 'Terminal_MascotLogo01', 'Terminal_MascotLogo03']:
+    if n in A: pedidas.add(n)
 cola = list(pedidas)
 while cola:
     n = cola.pop()

@@ -22,3 +22,14 @@ poc/resultado*.txt
 *.jpg
 *.png
 *.zip
+
+# Salida del convertidor (datos de la copia del usuario)
+work/
+# Arte propio del port (livearea.py) y fuentes libres: si se publican
+!poc/recursos/sce_sys/**/*.png
+!poc/recursos/sce_sys/*.png
+!poc/recursos/sce_sys_arte/**/*.png
+!poc/recursos/sce_sys_arte/*.png
+# Copias de trabajo de las pruebas
+poc/juego_p*.sh
+work_salida*.txt
