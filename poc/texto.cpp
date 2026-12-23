@@ -31,12 +31,12 @@ static void cargaTextos(const char* lang) {
     while (fgets(lin, sizeof lin, a)) { char* t = strchr(lin, '\t'); if (!t) continue; *t = 0; std::string v = t + 1; while (!v.empty() && (v.back() == '\n' || v.back() == '\r')) v.pop_back();
         size_t p; while ((p = v.find("\\n")) != std::string::npos) v.replace(p, 2, "\n");
         // etiquetas de botones del original (InputManager) -> botones de la Vita, con los controles del port
-        static const char* BOT[][2] = {{"{A1}", "X"}, {"{A2}", "Cuadrado"}, {"{A3}", "Tri\u00e1ngulo"}, {"{A4}", "C\u00edrculo"}, {"{F}", "R"}, {"{U}", "L"}, {"{ST}", "START"}, {"{I}", "X"}};
+        static const char* BOT[][2] = {{"{A1}", "X"}, {"{A2}", "Cuadrado"}, {"{A3}", "Tri\u00e1ngulo"}, {"{A4}", "C\u00edrculo"}, {"{F}", "R"}, {"{U}", "L"}, {"{ST}", "START"}, {"{I}", "X"}, {"{LB}", "L"}};
         for (auto& b : BOT) while ((p = v.find(b[0])) != std::string::npos) v.replace(p, strlen(b[0]), b[1]);
         textosJuego[lin] = v; }
     fclose(a); nota("%d textos (%s)\n", (int)textosJuego.size(), lang);
 }
-static std::string textoDe(const std::string& id) { auto it = textosJuego.find(id); return it == textosJuego.end() ? id : it->second; }   // GameDataManager.getDisplayName
+static std::string textoDe(const std::string& id) { auto it = textosJuego.find(id); return it == textosJuego.end() ? id : it->second; }
 static uint32_t utf8(const char*& s) {
     uint8_t b = *s++; if (b < 0x80) return b; int n = b >= 0xf0 ? 3 : b >= 0xe0 ? 2 : 1; uint32_t c = b & (0x3f >> n);
     while (n-- && *s) c = c << 6 | (*s++ & 0x3f); return c;
@@ -76,12 +76,14 @@ static void iniciaUI() {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 4, 4, 0, GL_RGBA, GL_UNSIGNED_BYTE, b);
 }
+#include <set>
+static std::set<GLuint> sinPremult;      // texturas con el color sin multiplicar por el alfa (los .vta)
 static void enviaUI() {          // se llama desde dibuja(), tras componer la escena y antes de mostrar el fotograma
     if (vui.empty()) return;
     glUseProgram(pUI); glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     glBindBuffer(GL_ARRAY_BUFFER, bufUI); glBufferData(GL_ARRAY_BUFFER, vui.size() * sizeof(VUI), vui.data(), GL_DYNAMIC_DRAW);
     glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(VUI), (void*)0); glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(VUI), (void*)8);
     glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(VUI), (void*)16);
-    int i0 = 0; for (auto& L : lotesUI) { glBindTexture(GL_TEXTURE_2D, L.first); glDrawArrays(GL_TRIANGLES, i0, L.second); i0 += L.second; }
+    int i0 = 0; for (auto& L : lotesUI) { glBlendFunc(sinPremult.count(L.first) ? GL_SRC_ALPHA : GL_ONE, GL_ONE_MINUS_SRC_ALPHA); glBindTexture(GL_TEXTURE_2D, L.first); glDrawArrays(GL_TRIANGLES, i0, L.second); i0 += L.second; }
     glDisable(GL_BLEND); vui.clear(); lotesUI.clear();
 }

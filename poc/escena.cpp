@@ -23,7 +23,7 @@ static void notaVuelca() { if (notaF) fflush(notaF); }
 static void nota(const char* f, ...) {
     if (!notaF) {
         FILE* t = fopen(DIR "resultado_escena.txt", "r"); long n = 0; if (t) { fseek(t, 0, SEEK_END); n = ftell(t); fclose(t); }
-        if (n > 1048576) notaF = fopen(DIR "resultado_escena.txt", "w");
+        if (n > (getenv("RECORRIDO") ? 64 : 1) * 1048576) notaF = fopen(DIR "resultado_escena.txt", "w");
         if (!notaF) notaF = fopen(DIR "resultado_escena.txt", "a"); if (!notaF) return;
         setvbuf(notaF, nullptr, _IOFBF, 65536);
     }
@@ -44,9 +44,11 @@ static const char* fsP2 = " vec3 a = mix(vec3(1.0, 1.0, 1.0), uL[0].rgb, vMat.x)
 static const char* vsB = "attribute vec3 aPos; attribute vec2 aUV; uniform vec2 uD; varying vec2 t0; varying vec2 t1; varying vec2 t2; varying vec2 t3; varying vec2 t4; varying vec2 t5; varying vec2 t6; varying vec2 t7; void main() { gl_Position = vec4(aPos, 1.0); t0 = aUV + uD * 0.67; t1 = aUV - uD * 0.67; t2 = aUV + uD * 2.5; t3 = aUV - uD * 2.5; t4 = aUV + uD * 4.5; t5 = aUV - uD * 4.5; t6 = aUV + uD * 6.5; t7 = aUV - uD * 6.5; }";
 static const char* fsB = "precision mediump float; varying vec2 t0; varying vec2 t1; varying vec2 t2; varying vec2 t3; varying vec2 t4; varying vec2 t5; varying vec2 t6; varying vec2 t7; uniform sampler2D tex; uniform float uU; void main() { vec3 s = (texture2D(tex, t0).rgb + texture2D(tex, t1).rgb) * 0.15 + (texture2D(tex, t2).rgb + texture2D(tex, t3).rgb) * 0.14 + (texture2D(tex, t4).rgb + texture2D(tex, t5).rgb) * 0.12 + (texture2D(tex, t6).rgb + texture2D(tex, t7).rgb) * 0.09; gl_FragColor = vec4(max((s - vec3(uU, uU, uU)) / (1.0 - uU), vec3(0.0, 0.0, 0.0)), 1.0); }";
 static const char* vsC = "attribute vec3 aPos; attribute vec2 aUV; varying vec2 vUV; void main() { gl_Position = vec4(aPos, 1.0); vUV = aUV; }";
-static const char* fsC = "precision mediump float; varying vec2 vUV; uniform sampler2D tex; uniform sampler2D base; uniform vec4 uVelo; uniform vec4 uBl; void main() { vec3 b = texture2D(tex, vUV).rgb; vec3 o = texture2D(base, vUV).rgb; vec3 g = vec3(0.3, 0.59, 0.11); b = mix(vec3(dot(b, g)), b, uBl.z) * uBl.x; o = mix(vec3(dot(o, g)), o, uBl.w) * uBl.y; o = o * (vec3(1.0, 1.0, 1.0) - clamp(b, 0.0, 1.0)); gl_FragColor = vec4(mix(o + b, uVelo.rgb, uVelo.a), 1.0); }";
+static const char* fsC = "precision mediump float; varying vec2 vUV; uniform sampler2D tex; uniform sampler2D base; uniform vec4 uVelo; uniform vec4 uBl; uniform vec4 uBri; void main() { vec3 b = texture2D(tex, vUV).rgb; vec3 o = texture2D(base, vUV).rgb; vec3 g = vec3(0.3, 0.59, 0.11); b = mix(vec3(dot(b, g)), b, uBl.z) * uBl.x; o = mix(vec3(dot(o, g)), o, uBl.w) * uBl.y; o = o * (vec3(1.0, 1.0, 1.0) - clamp(b, 0.0, 1.0)); gl_FragColor = vec4(mix((o + b) * uBri.rgb, uVelo.rgb, uVelo.a), 1.0); }";
 static float bloomAj[5] = {.65f, 1.25f, 1, 1, 1};    // umbral, intensidad bloom y base, saturacion bloom y base (AdjustFullscreenBloom)
-static const char* fsT = "precision mediump float; varying vec2 vUV; uniform sampler2D tex; uniform vec4 uVelo; void main() { gl_FragColor = vec4(mix(texture2D(tex, vUV).rgb, uVelo.rgb, uVelo.a), 1.0); }";
+static const char* fsT = "precision mediump float; varying vec2 vUV; uniform sampler2D tex; uniform vec4 uVelo; uniform vec4 uBri; void main() { gl_FragColor = vec4(mix(texture2D(tex, vUV).rgb * uBri.rgb, uVelo.rgb, uVelo.a), 1.0); }";
+static void (*alCapturar)() = nullptr;      // pruebas en Vita3K y consola (partida.cpp)
+static float brillo[4] = {1, 1, 1, 1};      // AdjustBrightness y AdjustRed/Green/Blue (escenario.cpp)
 static float velo[4] = {0, 0, 0, 0};       // color que tapa la pantalla y cuanto (lo cambian los guiones)
 
 static GLuint programa(const char* v, const char* f) {
@@ -159,6 +161,13 @@ static bool carga(const char* n) {
     return true;
 }
 
+// un objeto que se mueve o cambia de tamano deja la rejilla y se comprueba siempre (si no, desaparece al salir de su celda)
+static std::vector<uint8_t> suelto;
+static std::unordered_map<int, V2> repite;      // WrapThing: segunda copia del objeto a un periodo de distancia (escenario.cpp)
+static void sueltaCelda(int d) {
+    if (suelto.size() != obs.size()) suelto.assign(obs.size(), 0); if (suelto[d]) return; suelto[d] = 1;
+    if (obs[d].par != 1) return; for (auto& c : celdas) c.second.erase(std::remove(c.second.begin(), c.second.end(), d), c.second.end()); lejanos.push_back(d);
+}
 static float VW = 1920, VH = 1088;
 static void (*capaUI)() = nullptr;      // interfaz encima de todo (la pone juego.cpp)
 static void vista(float w) { VW = w; VH = w * 544 / 960; }
@@ -173,8 +182,9 @@ static void destino(int k, int w, int h, bool prof) {
     if (prof) { glGenRenderbuffers(1, &rb); glBindRenderbuffer(GL_RENDERBUFFER, rb); glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, w, h); glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, rb); }
     GLenum e = glCheckFramebufferStatus(GL_FRAMEBUFFER); if (e != GL_FRAMEBUFFER_COMPLETE) nota("destino %d incompleto: %x\n", k, e);
 }
+static bool RW_hecha = false;
 static void resolucion(int w, int h) {
-    int q = w == 960; glFinish(); RW = w; RH = h;
+    int q = w == 960; if (RW_hecha) glFinish(); RW_hecha = true; RW = w; RH = h;      // la primera vez no hay nada que esperar (y Vita3K se queda parado si aun no se ha dibujado)
     if (!juegos[q][0][0]) { destino(0, w, h, true); destino(1, w / 4, h / 4, false); destino(2, w / 4, h / 4, false); memcpy(juegos[q][0], fb, sizeof fb); memcpy(juegos[q][1], ft, sizeof ft); }
     memcpy(fb, juegos[q][0], sizeof fb); memcpy(ft, juegos[q][1], sizeof ft);
 }
@@ -220,7 +230,7 @@ static void dibuja(float cx, float cy, int modo, Tiempos& r) {
         auto it = celdas.find(cel(a, b)); if (it == celdas.end()) continue;
         for (int i : it->second) if (marca[i] != sello) { marca[i] = sello; if (!oculto[i] && !fijo[i] && opac[i] > 0 && cam.toca(lim[i])) vis.push_back(i); }
     }
-    for (int i : lejanos) { Rect q = lim[i]; const Ob& o = obs[i]; q.x += (int)((o.x - cx) / o.par - (o.x - cx)); q.y += (int)((o.y - cy) / o.par - (o.y - cy)); if (!oculto[i] && !fijo[i] && opac[i] > 0 && cam.toca(q)) vis.push_back(i); }
+    for (int i : lejanos) { Rect q = lim[i]; const Ob& o = obs[i]; q.x += (int)((o.x - cx) / o.par - (o.x - cx)); q.y += (int)((o.y - cy) / o.par - (o.y - cy)); bool toca = cam.toca(q); if (!toca && !repite.empty()) { auto it = repite.find(i); if (it != repite.end()) { q.x += (int)(it->second.x / o.par); q.y += (int)(it->second.y / o.par); toca = cam.toca(q); } } if (!oculto[i] && !fijo[i] && opac[i] > 0 && toca) vis.push_back(i); }
     std::sort(vis.begin(), vis.end());      // el indice ya es el orden de dibujo
     for (int pj = 1; pj <= 2; pj++) {       // Red (-1) y su fantasma (-2) entran donde les toca: capa, luego altura (y del poligono), luego x
         const Pj& red = pj == 1 ? ::red : fantasma; if (!red.on) continue;
@@ -245,7 +255,7 @@ static void dibuja(float cx, float cy, int modo, Tiempos& r) {
             }
             seis(b, b + 1, b + 2, b + 3); lot.back().n += 6;
         }
-    } else for (int k = 0; k < n && sv.size() < 64000; k++) { if (vis[k] < 0) pintaRed(vis[k] == -1 ? red : fantasma, cx, cy, .9f - dz * (k + .5f)); else pintaMalla(entera[vis[k]], obs[vis[k]], cx, cy, .9f - dz * (k + .5f), corte); }
+    } else for (int k = 0; k < n && sv.size() < 64000; k++) { if (vis[k] < 0) pintaRed(vis[k] == -1 ? red : fantasma, cx, cy, .9f - dz * (k + .5f)); else { int i = vis[k]; float z = .9f - dz * (k + .5f); pintaMalla(entera[i], obs[i], cx, cy, z, corte); if (!repite.empty()) { auto it = repite.find(i); if (it != repite.end()) pintaMalla(entera[i], obs[i], cx - it->second.x, cy - it->second.y, z, corte); } } }
     size_t finEsc = lot.size();
     if (modo & PERSONAJES) for (int k = 0; k < 8; k++) {
         GLuint t; int w, h; if (!video_pon(k, &t, &w, &h)) continue;
@@ -283,10 +293,10 @@ static void dibuja(float cx, float cy, int modo, Tiempos& r) {
     glBindFramebuffer(GL_FRAMEBUFFER, 0); glViewport(0, 0, 960, 544);
     if (modo & BLOOM) { glUseProgram(pC); glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, ft[0]); glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, ft[2]); }
     else { glUseProgram(pT); glBindTexture(GL_TEXTURE_2D, ft[0]); }
-    { GLint pr; glGetIntegerv(GL_CURRENT_PROGRAM, &pr); glUniform4fv(glGetUniformLocation(pr, "uVelo"), 1, velo); if (modo & BLOOM) glUniform4fv(glGetUniformLocation(pr, "uBl"), 1, bloomAj + 1); }
+    { GLint pr; glGetIntegerv(GL_CURRENT_PROGRAM, &pr); glUniform4fv(glGetUniformLocation(pr, "uVelo"), 1, velo); glUniform4fv(glGetUniformLocation(pr, "uBri"), 1, brillo); if (modo & BLOOM) glUniform4fv(glGetUniformLocation(pr, "uBl"), 1, bloomAj + 1); }
     pleno(); glEnableVertexAttribArray(2);
     if (capaUI) capaUI();
-    uint64_t t3 = us(); vglSwapBuffers(GL_FALSE);
+    if (alCapturar) alCapturar(); uint64_t t3 = us(); vglSwapBuffers(GL_FALSE);
     r.recoge += t1 - t0; r.malla += t2 - t1; r.envia += t3 - t2; r.total += us() - t0; r.n++; r.obj += n; r.lotes += lot.size(); r.vert += sv.size() + spv.size();
 }
 #ifndef JUEGO

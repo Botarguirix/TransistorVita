@@ -56,6 +56,9 @@ hecho "$S/port1/Bloom.txt" || corre $PY bloom.py "$C" "$S/port1/Bloom.txt"
 hecho "$S/port1/AnimsRed.txt" || corre $PY anims.py "$C" "$S/port1/AnimsRed.txt" MuseSwordPullHoldStatic MuseSwordPullHold MuseSwordPullReady MuseSwordPullReadyLoop MuseSwordPullYank MuseSwordPullIdle MuseSwordTakingIdle MuseSwordTakingGetup MuseGetUp MusePhaseIn
 hecho "$S/port1/AnimsAtaque.txt" || corre $PY anims.py "$C" "$S/port1/AnimsAtaque.txt" MuseCharge MuseFire MuseReturnToIdle
 hecho "$S/port1/AnimsPoderes.txt" || corre $PY anims.py "$C" "$S/port1/AnimsPoderes.txt" MuseQuickCastCharge MuseQuickCast MuseInstantCast MuseBlinkFireFast MuseBlinkReturnToIdle
+hecho "$S/port1/AnimsCanto.txt" || corre $PY anims.py "$C" "$S/port1/AnimsCanto.txt" MuseSingingStart MuseSingingLoop MuseSingingStop MuseSingingStopSlow
+hecho "$S/port1/AnimsEspina.txt" || corre $PY anims.py "$C" "$S/port1/AnimsEspina.txt" MuseUppercutComplete
+hecho "$S/port1/AnimsSinChaqueta.txt" || corre $PY anims.py "$C" "$S/port1/AnimsSinChaqueta.txt" MuseIdleNoJacket MuseWalkNoJacket MusePhaseIn
 
 # ---- 4. Sonido ----
 paso "4/6 Sonido (puede tardar unos minutos)"
@@ -65,9 +68,10 @@ if ! hecho "$S/son/Paquete11.pak"; then (cd "$S/son" && ls *.ogg) > "$S/son_suel
 
 # ---- 5. Videos ----
 paso "5/6 Videos (Red al 67 %, interfaz al 50 %)"
-for v in MuseIdle MuseRun MuseStop MuseFidget MuseAttack MuseBlink MuseSwordPullIntro MuseSwordPull MuseSwordPullIdle MuseSwordTaking MuseGetUp MuseStartScreen; do
+for v in MuseIdle MuseRun MuseStop MuseFidget MuseAttack MuseBlink MuseSinging MuseIdleNoJacket MuseWalkNoJacket MuseSwordPullIntro MuseSwordPull MuseSwordPullIdle MuseSwordTaking MuseGetUp MuseStartScreen MuseUppercut; do
   hecho "$S/video/${v}_67.vta" || corre "$W/bin/bik2vta.exe" "$DLL" "$C/Movies/$v.bik" "$S/video/${v}_67.vta" 67
 done
+for v in SybilIdle SybilAttack SybilCrawl BerserkerTransition MonsterAttackVertical MonsterAttackVerticalOut MonsterAttackWall MonsterTail MonsterHeadDeath; do hecho "$S/video/${v}_50.vta" || corre "$W/bin/bik2vta.exe" "$DLL" "$C/Movies/$v.bik" "$S/video/${v}_50.vta" 50; done      # cuerpos de Sybil y de la espina
 UI="TerminalScreenStartUp TerminalScreenContent TerminalScreenContentNewsA TerminalScreenContentNewsB TerminalScreenResults TerminalScreenShutDown CombatOverIn CombatOverOut"
 for v in $UI; do hecho "$S/term/$v.vta" || corre "$W/bin/bik2vta.exe" "$DLL" "$C/Movies/$v.bik" "$S/term/$v.vta" 50; done
 hecho "$S/term/VidUI.bin" || corre $PY videoui.py "$S/term" "$S/term/VidUI.bin" $UI

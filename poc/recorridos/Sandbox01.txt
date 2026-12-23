@@ -1,0 +1,2 @@
+# primera visita: la salida (40064) no se abre hasta haber entrado en una prueba
+usa 40058

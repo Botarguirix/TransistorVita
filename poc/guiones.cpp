@@ -8,15 +8,18 @@ extern "C" {
 #include "lua51/lua.h"
 #include "lua51/lauxlib.h"
 #include "lua51/lualib.h"
+#include "utf8lua.h"
 }
 #include <map>
 #include <functional>
 
 // lo que los guiones pueden cambiar del juego (juego.cpp lo lee cada fotograma)
 struct EstadoJuego {
-    V2* red = nullptr; float vel = 335, redOpac = 1;
+    V2* red = nullptr; float vel = 335, redOpac = 1, redTinte[3] = {1, 1, 1}; bool conEje = false; float eje = 0;      // eje: LockMovement, Red solo anda en esa direccion (y su contraria)
     bool sinMando = false;                 // DisableInput
     bool camFija = false; V2 cam{0, 0};    // LockCamera
+    std::string grafIdle, grafMove;       // aspecto de Red en reposo y al andar si no es el normal (Flashback01: sin chaqueta)
+    std::vector<int> camObj; float camDur = 0, camVel = 0, camAcel = 0; double camT = 0; int camOrden = 0; float camOY = 0;      // objetivos (-1 = Red; varios: su punto medio) y viaje: en Duration s o a Speed por segundo
     float zoom = 1, zoomDe = 1, zoomA = 1, zoomT = 0, zoomDur = 0;
     bool usar = false;                     // X pulsado este fotograma
     bool planea = false;                   // fase de planear de Turn() (lo usable con UseableInPlanning = false no se usa)
@@ -78,20 +81,22 @@ static void leeCabecera(Disparo& d) {
     }
 }
 // RequiredWeapon: con que funcion se ha hecho el dano ('' = ninguna de Red)
-static bool armaVale(const Disparo& d, const std::string& a) { if (d.armas.empty()) return true; for (auto& x : d.armas) if (x == a || (x == "AnyPlayerWeapon" && !a.empty())) return true; return false; }
+static bool armaVale(const Disparo& d, const std::string& a) { if (d.armas.empty()) return true; for (auto& x : d.armas) if (x == a || (x == "AnyPlayerWeapon" && !a.empty() && a != "BombExplode")) return true; return false; }
 static bool puede(const Disparo& d) {
     if (d.quitado || d.ref == LUA_NOREF) return false;
     for (auto& f : d.req) if (!banderas[f]) return false;
     for (auto& f : d.reqNo) if (banderas[f]) return false;
     return true;
 }
+static const uint64_t LIMITE_G = 1000000;      // solo para bucles sin fin: con 50 ms, la consola cortaba guiones buenos
 static uint64_t limiteG; static Disparo* actualD = nullptr;    // el que se esta ejecutando (RemoveTrigger sin nombre lo quita)
 static void cortaG(lua_State* l, lua_Debug*) { if (us() > limiteG) { limiteG = us() + 1000000; luaL_error(l, "demasiado largo"); } }
+static int argAtaques = 0;        // NumAttacks de OnFocusExecute: cuantos ataques lleva el plan de Turn()
 static void lanzaD(Disparo& d, int porQuien = 0, const char* nombre = nullptr) {
     if (!puede(d)) return;
     // triggerArgs propio de cada disparo; PlayerIndex = 1 (un solo jugador: el original lo pone en los eventos de Turn() y CombatAudioScripts lo mira)
-    lua_newtable(L); if (porQuien) { lua_pushnumber(L, porQuien); lua_setfield(L, -2, "triggeredById"); } lua_pushnumber(L, 1); lua_setfield(L, -2, "PlayerIndex"); if (nombre) { lua_pushstring(L, nombre); lua_setfield(L, -2, "name"); } lua_setglobal(L, "global_triggerArgs");
-    limiteG = us() + 50000; disparadosG++;
+    lua_newtable(L); if (porQuien) { lua_pushnumber(L, porQuien); lua_setfield(L, -2, "triggeredById"); } lua_pushnumber(L, 1); lua_setfield(L, -2, "PlayerIndex"); lua_pushnumber(L, argAtaques); lua_setfield(L, -2, "NumAttacks"); if (nombre) { lua_pushstring(L, nombre); lua_setfield(L, -2, "name"); } lua_setglobal(L, "global_triggerArgs");
+    limiteG = us() + LIMITE_G; disparadosG++;
     lua_rawgeti(L, LUA_REGISTRYINDEX, d.ref); Disparo* antes = actualD; actualD = &d;
     if (lua_pcall(L, 0, 0, 0)) { erroresG++; apunta("  ! %.50s: %.150s\n", d.cab.c_str(), lua_tostring(L, -1)); lua_pop(L, 1); }
     actualD = antes;
@@ -107,8 +112,8 @@ static double campo(lua_State* l, const char* k, double def) { if (!lua_istable(
 static std::string texto(lua_State* l, const char* k) { if (!lua_istable(l, 1)) return ""; lua_getfield(l, 1, k); std::string v = lua_isstring(l, -1) ? lua_tostring(l, -1) : ""; lua_pop(l, 1); return v; }
 // cosas nombradas por los campos dados (Id, Ids, Name, Names...); -1 = Red
 static void junta(lua_State* l, std::vector<int>& r, const char* id, const char* ids, const char* nom, const char* noms) {
-    auto pon = [&](int x) { if (x == 1) { r.push_back(-1); return; } auto it = porId.find(x); if (it != porId.end()) r.push_back(it->second); };
-    auto ponN = [&](const std::string& n) { if (n == "Player" || n == "NormalPlayer" || n == "PlanningPlayer") { r.push_back(-1); return; } auto it = porNombre.find(n); if (it != porNombre.end()) r.insert(r.end(), it->second.begin(), it->second.end()); };
+    auto pon = [&](int x) { if (x == 1 || (idVehiculo && x == idVehiculo)) { r.push_back(-1); return; } auto it = porId.find(x); if (it != porId.end()) r.push_back(it->second); };
+    auto ponN = [&](const std::string& n) { if (n == "Player" || n == "NormalPlayer" || n == "PlanningPlayer" || n == "TransistorEye") { r.push_back(-1); return; } auto it = porNombre.find(n); if (it != porNombre.end()) r.insert(r.end(), it->second.begin(), it->second.end()); };
     if (!lua_istable(l, 1)) return;
     // si guiones.py dejo la lista (clave repetida en el original), la suelta sobra: es su ultimo valor
     auto hay = [&](const char* k) { if (!k) return false; lua_getfield(l, 1, k); bool t = lua_istable(l, -1); lua_pop(l, 1); return t; };
@@ -129,12 +134,12 @@ static void traza(int k, const char* f, ...) { if (apuntadas[k]++ >= 3) return; 
 // ---- funciones del motor de verdad ----
 static void ponFlag(const std::string& n, bool v) {
     bool antes = banderas[n]; banderas[n] = v;
-    if (v && !antes) for (auto& d : disp) if (d.tipo == "OnFlagTrue" && std::find(d.nombres.begin(), d.nombres.end(), n) != d.nombres.end()) lanzaD(d);
+    if (v != antes) for (auto& d : disp) if (d.tipo == (v ? "OnFlagTrue" : "OnFlagFalse") && std::find(d.nombres.begin(), d.nombres.end(), n) != d.nombres.end()) lanzaD(d);
 }
 static int fSetFlagTrue(lua_State* l) { std::string n = texto(l, "Name"); traza(0, "SetFlagTrue %s", n.c_str()); conRetraso(l, [n] { ponFlag(n, true); }); return 0; }
 static int fSetFlagFalse(lua_State* l) { std::string n = texto(l, "Name"); conRetraso(l, [n] { ponFlag(n, false); }); return 0; }
 static int fHasFlag(lua_State* l) { lua_pushboolean(l, banderas[texto(l, "Name")]); return 1; }
-// ScriptAction.runActionOnThings: con Interval, una cosa tras otra; con Angle, ordenadas en esa direccion
+// acciones sobre varias cosas: con Interval, una cosa tras otra; con Angle, ordenadas en esa direccion
 static std::vector<std::pair<int, double>> escalona(lua_State* l, const std::vector<int>& r) {
     double iv = campo(l, "MinInterval", campo(l, "Interval", 0)), ang = campo(l, "Angle", 0) * 3.14159265 / 180;
     std::vector<int> o = r;
@@ -142,10 +147,11 @@ static std::vector<std::pair<int, double>> escalona(lua_State* l, const std::vec
     std::vector<std::pair<int, double>> v; double t = iv > 0 ? iv : 0; for (int c : o) { v.push_back({c, t}); if (iv > 0) t += iv; }
     return v;
 }
-static float valorCanal(int c, int canal) { if (c < 0) return canal ? 1 : G.redOpac; int d = cosas[c].dib; if (d < 0) return 1; return canal ? tinte[d][canal - 1] : opac[d]; }
+static bool esEspina(int c) { return c < (int)vivas.size() && vivas[c].tipo >= 0 && uniTipos[vivas[c].tipo].nom.compare(0, 7, "Monster") == 0; }      // la cola y la cabeza de la espina (espina.cpp)
+static float valorCanal(int c, int canal) { if (c < 0) return canal ? G.redTinte[canal - 1] : G.redOpac; int d = cosas[c].dib; if (d < 0) return 1; return canal ? tinte[d][canal - 1] : opac[d]; }
 static void ponCanal(lua_State* l, const std::vector<int>& r, int canal, float a, float dur) {
     auto v = escalona(l, r);
-    conRetraso(l, [v, canal, a, dur] { for (auto& e : v) { int c = e.first; if (c < 0 && canal) continue; if (c >= 0 && cosas[c].dib < 0) continue;
+    conRetraso(l, [v, canal, a, dur] { for (auto& e : v) { int c = e.first; if (c >= 0 && canal == 0 && esEspina(c)) { tareas.push_back({relojG + e.second + dur, [c, a] { vivas[c].opac = a; }}); continue; } if (c >= 0 && canal == 0 && sueltas.count(c)) { tareas.push_back({relojG + e.second, [c, a, dur] { sueltas[c].opac.va(a, dur); }}); continue; } if (c >= 0 && cosas[c].dib < 0) continue;
         Fundido f{c < 0 ? -1 : cosas[c].dib, 0, a, relojG + e.second, dur}; f.canal = canal; f.a0 = -1; fundidos.push_back(f); } });   // a0 se toma al empezar
 }
 static int fSetOpacity(lua_State* l) {
@@ -189,7 +195,8 @@ static void cargaChoquesIds(const char* ruta) {
         auto it = porId.find((int)id); if (it != porId.end()) { polisDe[it->second].push_back((int)i); con++; } }
     fclose(f); apunta("choques: %u poligonos, %d con su cosa, %d apagados al empezar\n", n, con, apagados);
 }
-static void activa(const std::vector<int>& r, bool si) { for (int c : r) if (c >= 0) { bool antes = cosas[c].activa; cosas[c].activa = si; if (cosas[c].dib >= 0) oculto[cosas[c].dib] = !si; if (si && !antes && cosas[c].tipo == 1) disparaSpawn(c);
+static void (*trasActivar)(int) = nullptr;      // combate.cpp: huevos puestos en el mapa
+static void activa(const std::vector<int>& r, bool si) { for (int c : r) if (c >= 0) { bool antes = cosas[c].activa; cosas[c].activa = si; if (cosas[c].dib >= 0) oculto[cosas[c].dib] = !si; if (si && !antes && cosas[c].tipo == 1) disparaSpawn(c); if (si && !antes && trasActivar) trasActivar(c);
     auto it = polisDe.find(c); if (it != polisDe.end()) for (int k : it->second) if (k < (int)polMuerto.size()) polMuerto[k] = !si; } }
 static int fActivate(lua_State* l) { std::vector<int> r; objetivos(l, r); traza(2, "Activate %d cosas", (int)r.size()); conRetraso(l, [r] { activa(r, true); }); return 0; }
 // RunLua({ Name = "codigo", Delay }): ejecuta ese Lua cuando toca, en su propio hilo (zSceneChanger: zSceneChangerScriptedCamera() -> la pelea final)
@@ -197,13 +204,14 @@ static int fRunLua(lua_State* l) { std::string c = texto(l, "Name"); traza(31, "
     conRetraso(l, [c] { std::string cod = "thread(function() " + c + " end)"; if (luaL_dostring(L, cod.c_str())) { erroresG++; apunta("  RunLua %s: %s\n", c.c_str(), lua_tostring(L, -1)); lua_pop(L, 1); } }); return 0; }
 // LoadMapInternal({ Name }): el fin de este mapa (MapLoader -> LoadMap de Main.lua, que ya hace su espera, -> LoadMapInternal).
 // El siguiente (Cycle01) aun no esta: se anota y la pantalla se queda en el fundido
-static std::string mapaSiguiente;
-static int fLoadMap(lua_State* l) { std::string n = texto(l, "Name"); mapaSiguiente = n.empty() ? "?" : n; apunta("  > LoadMap %s: fin de Welcome01\n", mapaSiguiente.c_str()); return 0; }
+static std::string mapaSiguiente; static float mapaEspera = 0;      // Delay de LoadMap: lo que tarda en irse
+static int fLoadMap(lua_State* l) { std::string n = texto(l, "Name"); mapaSiguiente = n.empty() ? "?" : n; mapaEspera = campo(l, "Delay", 0); apunta("  > LoadMap %s: fin de %s\n", mapaSiguiente.c_str(), mapaActual.c_str()); return 0; }
 static void eventosMuerte(int c);       // en combate.cpp
 // Destroy: la cosa muere (sus OnDestroy se disparan: ContraptionComplete -> OnDestroy 50831 -> UseableOn 50776); Delete: solo desaparece
 static int fDestroy(lua_State* l) { std::vector<int> r; objetivos(l, r); traza(3, "Destroy %d cosas", (int)r.size());
     conRetraso(l, [r] { std::vector<int> vivasR; for (int c : r) if (c >= 0 && cosas[c].activa) vivasR.push_back(c); activa(r, false); for (int c : vivasR) eventosMuerte(c); }); return 0; }
 static int fDelete(lua_State* l) { std::vector<int> r; objetivos(l, r); traza(3, "Delete %d cosas", (int)r.size()); conRetraso(l, [r] { activa(r, false); }); return 0; }
+static void ponLugar(int c, V2 p);
 static int fTeleport(lua_State* l) {
     std::vector<int> q, a; junta(l, q, "Id", "Ids", "Name", "Names"); junta(l, a, "DestinationId", "DestinationIds", "DestinationName", "DestinationNames");
     if (a.empty()) {                       // sin destino: OffsetX/OffsetY, para lo que va fijo a la pantalla
@@ -213,15 +221,21 @@ static int fTeleport(lua_State* l) {
         return 0;
     }
     V2 p = lugar(a[0]); traza(4, "Teleport %d cosas a (%.0f, %.0f)", (int)q.size(), p.x, p.y);
-    conRetraso(l, [q, p] { for (int c : q) if (c < 0) { *G.red = p; G.redVa = false; } else { cosas[c].x = p.x; cosas[c].y = p.y; } });      // Red: el Move que llevaba se acaba (zzFloorChanger)
+    lua_getfield(l, 1, "KeepRelativeOffsets"); bool juntas = lua_toboolean(l, -1); lua_pop(l, 1);
+    if (juntas && !q.empty()) {            // el grupo entero, con su centro en el destino (ascensores de Elevators01)
+        conRetraso(l, [q, p] { V2 m{0, 0}; for (int c : q) { V2 u = lugar(c); m.x += u.x / q.size(); m.y += u.y / q.size(); }
+            for (int c : q) { V2 u = lugar(c); u.x += p.x - m.x; u.y += p.y - m.y; if (c < 0) { *G.red = u; G.redVa = false; } else ponLugar(c, u); } });
+        return 0;
+    }
+    conRetraso(l, [q, p] { for (int c : q) if (c < 0) { *G.red = p; G.redVa = false; } else if (cosas[c].dib < 0) ponLugar(c, p); else { cosas[c].x = p.x; cosas[c].y = p.y; } });      // Red: el Move que llevaba se acaba (zzFloorChanger)
     return 0;
 }
 static int fLockCamera(lua_State* l) {
-    std::vector<int> r; junta(l, r, "Id", "Ids", "Name", "Names"); float dur = campo(l, "Duration", 0);
-    traza(5, "LockCamera %d cosas, %.1f s", (int)r.size(), dur);
-    conRetraso(l, [r, dur] {
-        if (r.empty() || r[0] < 0) { G.camFija = false; return; }
-        G.camFija = true; G.cam = lugar(r[0]); if (dur > 0) tareas.push_back({relojG + dur, [] { G.camFija = false; }});
+    std::vector<int> r; junta(l, r, "Id", "Ids", "Name", "Names"); float dur = campo(l, "Duration", 0), vel = campo(l, "Speed", 0), ace = campo(l, "Acceleration", 0), oy = campo(l, "OffsetY", 0);
+    traza(5, "LockCamera %d cosas, %.1f s, %.0f/s", (int)r.size(), dur, vel);
+    conRetraso(l, [r, dur, vel, ace, oy] {      // la camara se queda ahi hasta el siguiente LockCamera: los guiones la devuelven a Red ellos mismos
+        G.camObj = r; G.camFija = false; for (int c : r) if (c >= 0) G.camFija = true;
+        G.camDur = dur; G.camVel = vel; G.camAcel = ace; G.camOY = oy; G.camT = relojG; G.camOrden++;
     });
     return 0;
 }
@@ -240,6 +254,12 @@ static int fSetUnitProperty(lua_State* l) {
     std::string n = texto(l, "Name"); double v = campo(l, "Value", 0); std::vector<int> r; junta(l, r, "DestinationId", "DestinationIds", "DestinationName", "DestinationNames");
     bool red = false; for (int c : r) red |= c < 0;
     if (red && n == "Speed") { traza(9, "SetUnitProperty Speed %.0f", v); conRetraso(l, [v] { G.vel = v; }); }
+    if (red && n == "MoveGraphic") { std::string g = texto(l, "Value"); conRetraso(l, [g] { G.grafMove = g; }); }
+    return 0;
+}
+static int fSetIdleAnimation(lua_State* l) {
+    std::string g = texto(l, "Animation"); std::vector<int> r; junta(l, r, "DestinationId", "DestinationIds", "Name", "DestinationName"); bool red = false; for (int c : r) red |= c < 0;
+    if (red) conRetraso(l, [g] { G.grafIdle = g; });
     return 0;
 }
 static int fDrawScreenRelative(lua_State* l) {
@@ -252,9 +272,12 @@ static void ponContador(const std::string& n, int v) {
     contadores[n] = v;
     for (auto& d : disp) if (d.tipo == "OnCounter" && !d.nombres.empty() && d.nombres.back() == n && cumple(v, d.comp, d.valor)) lanzaD(d);
 }
-static int fSetCounter(lua_State* l) { std::string n = texto(l, "Name"); int v = (int)campo(l, "Amount", 0); traza(12, "SetCounter %s = %d", n.c_str(), v); conRetraso(l, [n, v] { ponContador(n, v); }); return 0; }
-static int fGetCounterValue(lua_State* l) { auto it = contadores.find(texto(l, "Name")); lua_pushnumber(l, it == contadores.end() ? 0 : it->second); return 1; }
-static int fPersistVariable(lua_State*) { return 0; }
+// lo que se puede comprar al subir de nivel va aparte: el mismo nombre (Egg_Shield) en UPGRADE_RANKS quiere decir que el limitador esta puesto
+static std::string nombreContador(lua_State* l) { std::string n = texto(l, "Name"), s = texto(l, "Set"); return s == "UPGRADES_PURCHASABLE" || s == "META_UPGRADES_PURCHASABLE" ? "TIENDA:" + n : n; }
+static int fSetCounter(lua_State* l) { std::string n = nombreContador(l); int v = (int)campo(l, "Amount", 0); traza(12, "SetCounter %s = %d", n.c_str(), v); conRetraso(l, [n, v] { ponContador(n, v); }); return 0; }
+static int fGetCounterValue(lua_State* l) { auto it = contadores.find(nombreContador(l)); lua_pushnumber(l, it == contadores.end() ? 0 : it->second); return 1; }
+static std::set<std::string> persistentes;       // variables de los guiones que pasan al mapa siguiente (partida.cpp)
+static int fPersistVariable(lua_State* l) { std::string n = texto(l, "Name"); bool ok = !n.empty(); for (char c : n) if (!isalnum((unsigned char)c) && c != '_') ok = false; if (ok) persistentes.insert(n); return 0; }
 // Temporizadores por nombre (ScriptManager.Timer): SetTimer fija el valor (Ids[0]), StartTimer/StartTimerReverse los ponen en marcha, StopTimer los para.
 // OnTimer se dispara en cada fotograma en que se cumple la comparacion; -999 = no existe
 struct Tempo { float t = 0; bool va = false, atras = false; };
@@ -275,19 +298,21 @@ static int fStopTimer(lua_State* l) { auto n = nombresDe(l); conRetraso(l, [n] {
 static int fGetTimerValue(lua_State* l) { auto n = nombresDe(l); auto it = n.empty() ? tempos.end() : tempos.find(n[0]); lua_pushnumber(l, it == tempos.end() ? -999 : it->second.t); return 1; }      // sin partidas guardadas todavia
 // PlayAnimation / StopAnimation: de momento solo las de Red; las demas se cuentan como pendientes
 static bool aRed(lua_State* l) { std::vector<int> r; objetivos(l, r); for (int c : r) if (c < 0) return true; return false; }
+static void cuerpoMuerto(const std::string& n, int c);      // espina.cpp
 static int fPlayAnimation(lua_State* l) {
     std::string n = texto(l, "Name");
     if (!aRed(l)) {      // en otras cosas: efecto de fx.cpp encima de la cosa (aproximado: no sustituye su imagen)
         std::vector<int> d; junta(l, d, "DestinationId", "DestinationIds", "DestinationName", "DestinationNames");
         if (!fxTiene(n) || d.empty()) { pedidas["PlayAnimation(otro)"]++; return 0; }
-        traza(24, "PlayAnimation %s en %d cosas", n.c_str(), (int)d.size()); conRetraso(l, [n, d] { for (int c : d) fxPon(n, c); }); return 0;
+        traza(24, "PlayAnimation %s en %d cosas", n.c_str(), (int)d.size()); conRetraso(l, [n, d] { for (int c : d) if (c >= 0 && esEspina(c) && !cosas[c].activa) cuerpoMuerto(n, c); else fxPon(n, c); }); return 0;
     }
     traza(13, "PlayAnimation %s en Red", n.c_str()); conRetraso(l, [n] { G.animPedida = n; }); return 0;
 }
+// un efecto puesto sobre Red se quita como los demas
 static int fStopAnimation(lua_State* l) {
-    if (aRed(l)) { conRetraso(l, [] { G.animParar = true; }); return 0; }
+    if (aRed(l) && !fxTiene(texto(l, "Name"))) { conRetraso(l, [] { G.animParar = true; }); return 0; }
     std::string n = texto(l, "Name"); std::vector<int> d; junta(l, d, "DestinationId", "DestinationIds", "DestinationName", "DestinationNames");
-    conRetraso(l, [n, d] { for (int c : d) fxQuita(n, c); }); return 0;
+    conRetraso(l, [n, d] { for (int c : d) if (!(n == "CardCube" && sueltas.count(c))) fxQuita(n, c); }); return 0;      // CardCube (APROXIMADO): el guion la para en cuanto el cubo echa a volar, pero se ve entrar en la espada; la apaga su SetOpacity a 0
 }
 // SetPlayerProperty: Speed (0 para a Red en las escenas); RotationSpeed y CosmeticRotationSpeed no cambian nada aun
 static int fSetPlayerProperty(lua_State* l) {
@@ -344,6 +369,7 @@ static int fStartFlyers(lua_State* l) {
     traza(29, "StartFlyers %s", n[0].c_str()); conRetraso(l, [n] { for (auto& s : n) flyStart(s); }); return 0;
 }
 static int fStopFlyers(lua_State* l) { auto n = nombresDe(l); conRetraso(l, [n] { for (auto& s : n) flyStop(s); }); return 0; }
+static int fStopSpawningFlyers(lua_State* l) { auto n = nombresDe(l); conRetraso(l, [n] { for (auto& s : n) flyCorta(s); }); return 0; }
 static int fFadeOutFlyers(lua_State* l) { auto n = nombresDe(l); float d = (float)campo(l, "Duration", 0); conRetraso(l, [n, d] { for (auto& s : n) flyFade(s, d); }); return 0; }
 static int fPlayOverheadAnimation(lua_State* l) {      // efecto encima de la cosa (tambien de Red)
     std::string n = texto(l, "Name"); std::vector<int> d; junta(l, d, "DestinationId", "DestinationIds", "DestinationName", "DestinationNames");
@@ -364,7 +390,8 @@ static int fFireTrigger(lua_State* l) {
     conRetraso(l, [n] { for (auto& d : disp) if (d.tipo == "OnTriggerFired" && std::find(d.nombres.begin(), d.nombres.end(), n) != d.nombres.end()) lanzaD(d); }); return 0;
 }
 // ---- sonido (AudioManager): musica y ambiente en bucle, voz encima; FadeMusicOut/FadeAmbienceOut ----
-static int fPlayMusic(lua_State* l) { std::string n = texto(l, "Name"); traza(17, "PlayMusic %s", n.c_str()); conRetraso(l, [n] { sonidoOlvida(C_MUSICA); sonidoFunde(C_MUSICA, .5f); sonidoToca(n, C_MUSICA, true); }); return 0; }
+static std::string musNombre;      // la ultima musica pedida (GetMusicName)
+static int fPlayMusic(lua_State* l) { std::string n = texto(l, "Name"); musNombre = n; traza(17, "PlayMusic %s", n.c_str()); conRetraso(l, [n] { sonidoOlvida(C_MUSICA); sonidoFunde(C_MUSICA, .5f); sonidoToca(n, C_MUSICA, true); }); return 0; }
 static int fPlayAmbience(lua_State* l) { std::string n = texto(l, "Name"); traza(18, "PlayAmbience %s", n.c_str()); conRetraso(l, [n] { sonidoOlvida(C_AMBIENTE); sonidoFunde(C_AMBIENTE, 1); sonidoToca(n, C_AMBIENTE, true, 1, 1); }); return 0; }
 static int fFadeMusicOut(lua_State* l) { float d = campo(l, "Duration", 1); conRetraso(l, [d] { sonidoFunde(C_MUSICA, d); }); return 0; }
 static int fFadeAmbienceOut(lua_State* l) { float d = campo(l, "Duration", 1); conRetraso(l, [d] { sonidoFunde(C_AMBIENTE, d); }); return 0; }
@@ -375,8 +402,10 @@ struct Mov { int c; V2 de, a; double t0, dur; };
 struct LimOrig { Rect r; V2 o; };
 static std::vector<Mov> movs; static std::unordered_map<int, LimOrig> limOrig;   // limite y posicion de carga de lo que se ha movido
 static void ponLugar(int c, V2 p) {
-    Cosa& k = cosas[c]; float ox = k.x, oy = k.y; k.x = p.x; k.y = p.y; int d = k.dib; if (d < 0) return;
-    Ob& o = obs[d]; if (!limOrig.count(d)) limOrig[d] = {lim[d], {o.x, o.y}};
+    Cosa& k = cosas[c]; float ox = k.x, oy = k.y; k.x = p.x; k.y = p.y;
+    { auto it = polisDe.find(c); if (it != polisDe.end() && (p.x != ox || p.y != oy)) for (int q : it->second) if (q < (int)mapa->polis.size()) mapa->mueveP(q, p.x - ox, p.y - oy); }      // sus choques van con ella
+    int d = k.dib; if (d < 0) return;
+    Ob& o = obs[d]; if (!limOrig.count(d)) { limOrig[d] = {lim[d], {o.x, o.y}}; sueltaCelda(d); }
     o.x += p.x - ox; o.y += p.y - oy;           // el objeto de dibujo sigue a la cosa (pueden no coincidir: z, pies)
     const LimOrig& b = limOrig[d]; lim[d] = b.r; lim[d].x += (int)(o.x - b.o.x); lim[d].y += (int)(o.y - b.o.y);
 }
@@ -393,7 +422,7 @@ static int fMove(lua_State* l) {
         m.x += ox; m.y += oy;
         for (int c : r) {
             V2 p = lugar(c), a{m.x + p.x - cen.x, m.y + p.y - cen.y};
-            if (c < 0) { G.redVa = true; G.redMeta = a; G.redVaVel = vel > 0 ? vel : G.vel; continue; }
+            if (c < 0) { G.redVa = true; G.redMeta = a; G.redVaVel = vel; continue; }
             float dist = sqrtf((a.x - p.x) * (a.x - p.x) + (a.y - p.y) * (a.y - p.y)), t = dur > 0 ? dur : vel > 0 ? dist / vel : 0;
             for (auto& v : movs) if (v.c == c) v.dur = -1;      // un Move nuevo sustituye al anterior
             if (t <= 0) ponLugar(c, a); else movs.push_back({c, p, a, relojG, t});
@@ -408,7 +437,7 @@ static int fSpawnObstacle(lua_State* l) {
     std::string n = texto(l, "Name"); V2 p = d.empty() ? *G.red : lugar(d[0]); p.x += campo(l, "OffsetX", 0); p.y += campo(l, "OffsetY", 0);
     if (n != "InvisibleTarget") pedidas["SpawnObstacle(visible)"]++;
     Cosa k; k.id = sigId++; k.x = p.x; k.y = p.y; k.z = 0; k.dib = -1; k.activa = 1; k.tipo = 0; k.nombre = n;
-    porId[k.id] = cosas.size(); cosas.push_back(k); lua_pushnumber(l, k.id); return 1;
+    porId[k.id] = cosas.size(); sueltas[(int)cosas.size()]; cosas.push_back(k); lua_pushnumber(l, k.id); return 1;
 }
 // AdjustFullscreenBloom: pasa al ajuste con nombre (Bloom.txt, de BloomSettings.xml) en Duration
 static std::map<std::string, std::array<float, 5>> ajustesBloom; static std::array<float, 5> bloomDe, bloomA; static double bloomT0 = -1, bloomDur;
@@ -417,9 +446,14 @@ static void cargaBloom() {
     char n[64]; std::array<float, 5> v; while (fscanf(f, "%63s %f %f %f %f %f", n, &v[0], &v[1], &v[2], &v[3], &v[4]) == 6) ajustesBloom[n] = v;
     fclose(f);
 }
+static std::string bloomNombre;      // GetBloomSettingName: los guiones lo guardan para volver a el
 static void ponBloom(const std::string& n, float dur) {
     auto it = ajustesBloom.find(n); if (it == ajustesBloom.end()) { pedidas["Bloom sin datos: " + n]++; return; }
-    for (int k = 0; k < 5; k++) bloomDe[k] = bloomAj[k]; bloomA = it->second; bloomT0 = relojG; bloomDur = dur;
+    for (int k = 0; k < 5; k++) bloomDe[k] = bloomAj[k]; bloomA = it->second; bloomT0 = relojG; bloomDur = dur; { static int k = 0; if (k++ < 60) apunta("  brillo [%.1f]: %s -> %s en %.2f s\n", relojG, bloomNombre.c_str(), n.c_str(), dur); } bloomNombre = n;
+}
+static int fGetBloomSettingName(lua_State* l) {
+    if (bloomNombre.empty()) for (auto& a : ajustesBloom) { bool igual = true; for (int k = 0; k < 5; k++) igual = igual && fabsf(a.second[k] - bloomAj[k]) < .001f; if (igual) { bloomNombre = a.first; break; } }      // aun nadie lo ha cambiado: el que tenga los valores de partida
+    lua_pushstring(l, bloomNombre.empty() ? "Default" : bloomNombre.c_str()); return 1;
 }
 static int fAdjustFullscreenBloom(lua_State* l) {
     std::string n; if (lua_istable(l, 1)) { lua_getfield(l, 1, "Name"); if (lua_isstring(l, -1)) n = lua_tostring(l, -1); lua_pop(l, 1); }
@@ -434,17 +468,18 @@ static int fAddCustomInfo(lua_State* l) {
 }
 static int fRemoveCustomInfo(lua_State* l) {
     std::vector<int> r; junta(l, r, "Id", "Ids", "Name", "Names"); std::string t = texto(l, "Text");
-    conRetraso(l, [r, t] { for (int c : r) { auto& v = infoCosas[c]; for (size_t i = 0; i < v.size(); i++) if (v[i].first == t) { v.erase(v.begin() + i); break; } } }); return 0;
+    conRetraso(l, [r, t] { for (int c : r) { auto& v = infoCosas[c]; if (t.empty()) v.clear(); for (size_t i = 0; i < v.size(); i++) if (v[i].first == t) { v.erase(v.begin() + i); break; } } }); return 0;
 }
 static int fRemoveTrigger(lua_State* l) { std::string n = texto(l, "Name"); if (n.empty()) { if (actualD) actualD->quitado = true; } else for (auto& d : disp) if (d.nombre == n) d.quitado = true; return 0; }
 static int fGetPlayerUnitId(lua_State* l) { lua_pushnumber(l, 1); return 1; }
-static int fGetMapName(lua_State* l) { lua_pushstring(l, "Welcome01"); return 1; }
-static int fGetWorldName(lua_State* l) { lua_pushstring(l, "Welcome"); return 1; }
+static int fGetMapName(lua_State* l) { lua_pushstring(l, mapaActual.c_str()); return 1; }
+static int fGetWorldName(lua_State* l) { std::string w = mapaActual; while (!w.empty() && isdigit((unsigned char)w.back())) w.pop_back(); lua_pushstring(l, w.c_str()); return 1; }
 static int fGetCameraZoom(lua_State* l) { lua_pushnumber(l, G.zoom); return 1; }
 static int fIsCameraTrackingPlayer(lua_State* l) { lua_pushboolean(l, !G.camFija); return 1; }
 static int fGetLanguage(lua_State* l) { lua_pushstring(l, "en"); return 1; }
 
 static void registraMundo(lua_State* l);      // mundo.cpp
+static void registraEscenario(lua_State* l); static void restauraPartida();      // escenario.cpp, partida.cpp
 static void registraCombate(lua_State* l); static void registraTurn(lua_State* l);     // combate.cpp
 static void registraTerminal(lua_State* l);     // terminal.cpp
 static int vacia(lua_State* l) {            // como guion.c: devuelve 0, o una tabla vacia si el nombre acaba en Ids
@@ -453,7 +488,8 @@ static int vacia(lua_State* l) {            // como guion.c: devuelve 0, o una t
     return 1;
 }
 // DebugMessage: Main.lua (resume) manda aqui el error de un hilo antes del assert; DebugPrint: trazas de los guiones (las primeras)
-static int fDebugMessage(lua_State* l) { erroresG++; if (erroresG < 40) apunta("  ! hilo: %.200s\n", texto(l, "Text").c_str()); return 0; }
+static int fDebugMessage(lua_State* l) { if (!mapaSiguiente.empty()) { apunta("  (al irse del mapa) %.160s\n", texto(l, "Text").c_str()); return 0; }      // el mapa ya se va: el hilo sigue sin lo suyo
+    erroresG++; if (erroresG < 40) apunta("  ! hilo: %.200s\n", texto(l, "Text").c_str()); return 0; }
 static int fDebugPrint(lua_State* l) { static int n = 0; if (n++ < 30) apunta("  > DebugPrint: %.150s\n", texto(l, "Text").c_str()); return 0; }
 static int errorLua(lua_State* l) { erroresG++; if (erroresG < 40) apunta("  ! %.200s\n", lua_tostring(l, 1)); return 0; }
 static int nadaLua(lua_State*) { return 0; }
@@ -462,8 +498,8 @@ static int nadaLua(lua_State*) { return 0; }
 static int fGetGroupName(lua_State* l) { auto it = porId.find((int)campo(l, "Id", 0)); if (it != porId.end() && !cosas[it->second].grupos.empty()) lua_pushstring(l, cosas[it->second].grupos[0].c_str()); else lua_pushnil(l); return 1; }
 static bool guionesInicia(const char* mapa) {
     for (size_t i = 0; i < cosas.size(); i++) { porId[cosas[i].id] = i; porNombre[cosas[i].nombre].push_back(i); for (auto& g : cosas[i].grupos) porNombre[g].push_back(i); }
-    { char rc[128]; snprintf(rc, sizeof rc, DIR "port3/%s_choques_ids2.bin", mapa); cargaChoquesIds(rc); }
-    char r[128]; snprintf(r, sizeof r, DIR "port1/%s_2.lub", mapa); FILE* f = fopen(r, "rb"); if (!f) { nota("no esta %s\n", r); return false; }      // _2: claves repetidas pasadas a lista (hito 5)
+    cargaChoquesIds(rutaMapa("choques_ids.bin", "port3/Welcome01_choques_ids2.bin").c_str());
+    std::string r = rutaMapa("guiones.lub", "port1/Welcome01_2.lub"); FILE* f = fopen(r.c_str(), "rb"); if (!f) { nota("no esta %s\n", r.c_str()); return false; }      // _2: claves repetidas pasadas a lista (hito 5)
     uint32_t c[2]; if (fread(c, 4, 2, f) != 2) return false;
     std::vector<std::pair<std::string, std::string>> b(c[1]);
     for (auto& x : b) for (std::string* s : {&x.first, &x.second}) { uint32_t n; if (fread(&n, 4, 1, f) != 1) return false; s->resize(n); if (n && fread(&(*s)[0], 1, n, f) != n) return false; }
@@ -475,22 +511,18 @@ static bool guionesInicia(const char* mapa) {
     while (p < mot.size()) { size_t e = mot.find('\n', p); if (e == std::string::npos) e = mot.size(); std::string n = mot.substr(p, e - p); p = e + 1; if (n.empty()) continue;
         lua_pushstring(L, n.c_str()); lua_pushboolean(L, n.size() > 3 && n.compare(n.size() - 3, 3, "Ids") == 0); lua_pushcclosure(L, vacia, 2); lua_setglobal(L, n.c_str()); }
     static const luaL_Reg reales[] = {{"GetGroupName", fGetGroupName}, {"SetFlagTrue", fSetFlagTrue}, {"SetFlagFalse", fSetFlagFalse}, {"HasFlag", fHasFlag}, {"SetOpacity", fSetOpacity}, {"AdjustOpacity", fSetOpacity},
-        {"Activate", fActivate}, {"Destroy", fDestroy}, {"Delete", fDelete}, {"RunLua", fRunLua}, {"LoadMapInternal", fLoadMap}, {"Teleport", fTeleport}, {"LockCamera", fLockCamera}, {"AdjustZoom", fAdjustZoom},
-        {"DisableInput", fDisableInput}, {"EnableInput", fEnableInput}, {"IsInputAllowed", fIsInputAllowed}, {"SetUnitProperty", fSetUnitProperty}, {"RemoveTrigger", fRemoveTrigger}, {"PlayMusic", fPlayMusic}, {"AddCustomInfo", fAddCustomInfo}, {"RemoveCustomInfo", fRemoveCustomInfo}, {"AdjustFullscreenBloom", fAdjustFullscreenBloom}, {"Move", fMove}, {"SpawnObstacle", fSpawnObstacle}, {"PlaySound", fPlaySound}, {"PlayAmbience", fPlayAmbience}, {"FadeMusicOut", fFadeMusicOut}, {"StopMusic", fFadeMusicOut}, {"FadeAmbienceOut", fFadeAmbienceOut}, {"StopAmbience", fFadeAmbienceOut}, {"IsSpeechPlaying", fIsSpeechPlaying}, {"SetColor", fSetColor}, {"FadeOut", fFadeOut}, {"FadeIn", fFadeIn}, {"PlayAnimation", fPlayAnimation}, {"PlayOverheadAnimation", fPlayOverheadAnimation}, {"StartFlyers", fStartFlyers}, {"SetPlayerProperty", fSetPlayerProperty}, {"UseableOff", fUseableOff}, {"UseableOn", fUseableOn}, {"FadeUIComponent", fFadeUIComponent}, {"GetClosestToPlayer", fGetClosestToPlayer}, {"Use", fUse}, {"Rumble", fRumble}, {"StopFlyers", fStopFlyers}, {"FadeOutFlyers", fFadeOutFlyers}, {"StopAnimation", fStopAnimation}, {"AngleTowardTarget", fAngleTowardTarget}, {"FireTrigger", fFireTrigger}, {"SetCounter", fSetCounter}, {"GetCounterValue", fGetCounterValue}, {"PersistVariable", fPersistVariable}, {"SetTimer", fSetTimer}, {"StartTimer", fStartTimer}, {"StartTimerReverse", fStartTimerReverse}, {"StopTimer", fStopTimer}, {"GetTimerValue", fGetTimerValue}, {"DrawScreenRelative", fDrawScreenRelative},
+        {"Activate", fActivate}, {"Destroy", fDestroy}, {"Delete", fDelete}, {"RunLua", fRunLua}, {"LoadMapInternal", fLoadMap}, {"Teleport", fTeleport}, {"LockCamera", fLockCamera}, {"AdjustZoom", fAdjustZoom}, {"SetIdleAnimation", fSetIdleAnimation},
+        {"DisableInput", fDisableInput}, {"StopSpawningFlyers", fStopSpawningFlyers}, {"EnableInput", fEnableInput}, {"IsInputAllowed", fIsInputAllowed}, {"SetUnitProperty", fSetUnitProperty}, {"RemoveTrigger", fRemoveTrigger}, {"PlayMusic", fPlayMusic}, {"AddCustomInfo", fAddCustomInfo}, {"RemoveCustomInfo", fRemoveCustomInfo}, {"AdjustFullscreenBloom", fAdjustFullscreenBloom}, {"GetBloomSettingName", fGetBloomSettingName}, {"Move", fMove}, {"SpawnObstacle", fSpawnObstacle}, {"PlaySound", fPlaySound}, {"PlayAmbience", fPlayAmbience}, {"FadeMusicOut", fFadeMusicOut}, {"StopMusic", fFadeMusicOut}, {"FadeAmbienceOut", fFadeAmbienceOut}, {"StopAmbience", fFadeAmbienceOut}, {"IsSpeechPlaying", fIsSpeechPlaying}, {"SetColor", fSetColor}, {"FadeOut", fFadeOut}, {"FadeIn", fFadeIn}, {"PlayAnimation", fPlayAnimation}, {"PlayOverheadAnimation", fPlayOverheadAnimation}, {"StartFlyers", fStartFlyers}, {"SetPlayerProperty", fSetPlayerProperty}, {"UseableOff", fUseableOff}, {"UseableOn", fUseableOn}, {"FadeUIComponent", fFadeUIComponent}, {"GetClosestToPlayer", fGetClosestToPlayer}, {"Use", fUse}, {"Rumble", fRumble}, {"StopFlyers", fStopFlyers}, {"FadeOutFlyers", fFadeOutFlyers}, {"StopAnimation", fStopAnimation}, {"AngleTowardTarget", fAngleTowardTarget}, {"FireTrigger", fFireTrigger}, {"SetCounter", fSetCounter}, {"GetCounterValue", fGetCounterValue}, {"PersistVariable", fPersistVariable}, {"SetTimer", fSetTimer}, {"StartTimer", fStartTimer}, {"StartTimerReverse", fStartTimerReverse}, {"StopTimer", fStopTimer}, {"GetTimerValue", fGetTimerValue}, {"DrawScreenRelative", fDrawScreenRelative},
         {"GetPlayerUnitId", fGetPlayerUnitId}, {"GetMapName", fGetMapName}, {"GetWorldName", fGetWorldName}, {"GetCameraZoom", fGetCameraZoom},
         {"IsCameraTrackingPlayer", fIsCameraTrackingPlayer}, {"GetLanguage", fGetLanguage}, {"errorGuion", errorLua}, {"DebugMessage", fDebugMessage}, {"DebugPrint", fDebugPrint}, {NULL, NULL}};
     for (const luaL_Reg* q = reales; q->name; q++) { lua_pushcfunction(L, q->func); lua_setglobal(L, q->name); }
-    registraCombate(L); registraTurn(L); registraTerminal(L); registraMundo(L);
+    registraCombate(L); registraTurn(L); registraTerminal(L); registraMundo(L); registraEscenario(L);
     { const char* n[3] = {"SetRed", "SetGreen", "SetBlue"}; for (int k = 0; k < 3; k++) { lua_pushinteger(L, k + 1); lua_pushcclosure(L, fSetRGB, 1); lua_setglobal(L, n[k]); } }
     for (const char* n : {"debugprint", "DebugMessage", "DebugThreadStart_", "DebugThreadDone_", "DebugThreadSwap_", "DebugThreadIterateDone_", "DebugThreadIterateSwap_", "print"}) { lua_pushcfunction(L, nadaLua); lua_setglobal(L, n); }
     if (luaL_dostring(L, "table.unpack = unpack math.randomseed(1) luabins = { save = function() return true, '' end, load = function() return true, {} end }")) { nota("inicio: %s\n", lua_tostring(L, -1)); return false; }
     // utf8 del motor original (TerminalScripts): como string pero contando caracteres UTF-8; los patrones que usa son ASCII
+    u8Registra(L);
     if (luaL_dostring(L,
-        "utf8 = {}\n"
-        "local function idx(s, i) local n, k = 0, 1 while k <= #s do local c = s:byte(k) if c < 128 or c >= 192 then n = n + 1 if n == i then return k end end k = k + 1 end return #s + 1 end\n"
-        "function utf8.len(s) local n = 0 for k = 1, #s do local c = s:byte(k) if c < 128 or c >= 192 then n = n + 1 end end return n end\n"
-        "function utf8.sub(s, i, j) local n = utf8.len(s) j = j or n if i < 0 then i = n + i + 1 end if j < 0 then j = n + j + 1 end if i < 1 then i = 1 end if j > n then j = n end if i > j then return '' end return s:sub(idx(s, i), idx(s, j + 1) - 1) end\n"
-        "function utf8.byte(s, i) i = i or 1 local c = utf8.sub(s, i, i) local b = c:byte(1) if not b then return nil end if b < 128 then return b end local cp, m = 0, #c cp = b % (2 ^ (7 - m)) for k = 2, m do cp = cp * 64 + c:byte(k) % 64 end return cp end\n"
         "utf8.match = string.match utf8.gmatch = string.gmatch utf8.find = string.find utf8.gsub = string.gsub utf8.format = string.format utf8.upper = string.upper utf8.lower = string.lower utf8.rep = string.rep\n"
         "utf8.charpattern = '[%z\\1-\\127\\194-\\244][\\128-\\191]*'\n")) { nota("utf8: %s\n", lua_tostring(L, -1)); lua_pop(L, 1); }
     // Main.lua: un guion que falla no debe tumbar el resto (como en guion.c)
@@ -513,19 +545,22 @@ static bool guionesInicia(const char* mapa) {
     }
     std::map<std::string, int> tipos; for (auto& d : disp) tipos[d.tipo]++;
     nota("guiones %s: %d bloques, %d no compilan; %d cosas con Id\n", mapa, (int)disp.size(), malos, (int)cosas.size());
+    restauraPartida(); contadores[mapaActual]++;      // MAP_LOADS: veces que se ha entrado en el mapa (la playa abre sus puertas segun los mapas vistos)
     for (const char* t : {"OnPreThingCreation", "OnWorldLoad", "OnAnyLoad", "OnLoad"}) disparaTipo(t);
+    // APROXIMADO: el guion de las torres enciende las armas al pedir la vuelta a Rooftops01 (OnUsed 10008/10009), pero cada mapa arranca con ellas apagadas; sin esto la pelea grande se juega desarmada
+    if (mapaActual == "Rooftops01" && luaL_dostring(L, "if rooftopsComingFrom and WeaponsOn then WeaponsOn() end")) { nota("  ! WeaponsOn al volver a Rooftops01: %s\n", lua_tostring(L, -1)); lua_pop(L, 1); }
     nota("arranque: %d disparados, %d errores\n%s", disparadosG, erroresG, diarioG.c_str()); diarioG.clear();
     return true;
 }
 
 static void guionesPaso(float dt) {
-    relojG += dt; limiteG = us() + 50000;
+    relojG += dt; limiteG = us() + LIMITE_G;
     for (size_t i = 0; i < tareas.size();) if (tareas[i].first <= relojG) { auto f = tareas[i].second; tareas.erase(tareas.begin() + i); f(); } else i++;
     for (size_t i = 0; i < fundidos.size();) {
         auto& u = fundidos[i]; if (relojG < u.t0) { i++; continue; }
-        if (u.a0 < 0) u.a0 = u.obj < 0 ? (u.canal ? 1 : G.redOpac) : u.canal ? tinte[u.obj][u.canal - 1] : opac[u.obj];
+        if (u.a0 < 0) u.a0 = u.obj < 0 ? (u.canal ? G.redTinte[u.canal - 1] : G.redOpac) : u.canal ? tinte[u.obj][u.canal - 1] : opac[u.obj];
         float k = u.dur > 0 ? std::min(1.0, (relojG - u.t0) / u.dur) : 1, a = u.a0 + (u.a1 - u.a0) * k;
-        if (u.obj < 0) { if (!u.canal) G.redOpac = a; } else if (u.canal) tinte[u.obj][u.canal - 1] = a; else opac[u.obj] = a;
+        if (u.obj < 0) { if (!u.canal) G.redOpac = a; else G.redTinte[u.canal - 1] = a; } else if (u.canal) tinte[u.obj][u.canal - 1] = a; else opac[u.obj] = a;
         if (k >= 1) fundidos.erase(fundidos.begin() + i); else i++;
     }
     for (size_t i = 0; i < movs.size();) {
@@ -536,6 +571,7 @@ static void guionesPaso(float dt) {
     if (bloomT0 >= 0) { float k = bloomDur > 0 ? std::min(1.0, (relojG - bloomT0) / bloomDur) : 1; for (int j = 0; j < 5; j++) bloomAj[j] = bloomDe[j] + (bloomA[j] - bloomDe[j]) * k; if (k >= 1) bloomT0 = -1; }
     { float k = veloDur > 0 ? std::min(1.0, (relojG - veloT0) / veloDur) : 1; velo[3] = veloDe + (veloA - veloDe) * k; }
     if (G.zoomDur > 0) { float k = std::min(1.f, (float)((relojG - G.zoomT) / G.zoomDur)); k = k * k * (3 - 2 * k); G.zoom = G.zoomDe + (G.zoomA - G.zoomDe) * k; } else G.zoom = G.zoomA;
+    if (!mapaSiguiente.empty() && (mapaEspera -= dt) <= 0) return;      // el mapa ya se ha ido: los hilos no siguen tras LoadMap
     lua_getglobal(L, "update"); for (int k = 0; k < 3; k++) lua_pushnumber(L, relojG);
     if (lua_pcall(L, 3, 0, 0)) { erroresG++; apunta("  ! update: %.150s\n", lua_tostring(L, -1)); lua_pop(L, 1); }
     infoUI += std::max(-infoUIv * dt, std::min(infoUIv * dt, infoUIa - infoUI));

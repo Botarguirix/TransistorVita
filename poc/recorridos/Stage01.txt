@@ -1,0 +1,5 @@
+# recorrido de prueba: el pasadizo 15424 (oficinas y terminal) es una rama; la salida es cantar ante el microfono (10027) con L mantenido
+pelea EnemyA
+usa 13672
+ir 10027
+canta 12

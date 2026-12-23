@@ -1,0 +1,21 @@
+# Monster01: ascensor, la espina a lo lejos, plaza, escaleras con golpes de la pared, segundo ascensor con la cola, la cabeza, el corazon y Rooftops01
+ir 14501
+usa 50017
+ir 14803
+usa 20148
+ir 14821
+pelea EnemyB
+usa 15279
+ir 20585
+pelea EnemyE
+usa 20297
+usa 20325
+usa 20298
+ir 20307
+pelea EnemyD
+usa 21182
+ir 21155
+usa 21146
+espera 45
+usa 14858
+espera 10

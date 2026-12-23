@@ -33,3 +33,6 @@ work/
 # Copias de trabajo de las pruebas
 poc/juego_p*.sh
 work_salida*.txt
+
+# Python
+__pycache__/

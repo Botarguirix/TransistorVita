@@ -46,31 +46,40 @@ struct IaTipo {
     float vel, acel, giro, vision, visionDanada, maxDist, quietoAlVer;
     bool requiereVista;
     bool tieneRandom = false; float giroMin, giroMax, fraccion, atadura;
-    bool tienePath = false; float exito, desenganche;
+    bool tienePath = false; float exito = 100, desenganche = 0;
     float bufMin, bufMax; bool paraAlAtacar = true, ataMoviendo = false, ataRetirando = false;
     float retiroDe = 0, retiroA = 0, retiroDura = 0;        // RANDOM: si Red se acerca a menos de retiroDe, se aleja (hasta retiroA o durante retiroDura)
-    float carga, alcance, recargaMin, recargaMax, arco, canon; int cargador;
+    float carga = 0, alcance = 0, recargaMin, recargaMax, arco, canon; int cargador;
     std::string sCarga, sFuego, fxFuego, grProy, sVer;
     float pVel, pAlc, pDano, pGiro, pOz, pEsc, pEmpuje, pMecha, pRetraso, enfria, retroceso;
     std::string armaMuerte; float mRadio = 0, mRadioY = 1, mLento = 1, mDura = 0; std::string sMuerte;
     // salto (arma SELF con SelfUpwardVelocity, ataque INTERVAL: el Demolisher): sube, cae con la gravedad y al tocar el suelo dispara OnTouchdownWeapon
+    // otras formas de atacar: LOB (bomba en arco), AREA (golpe alrededor de la boca, sin volar), CURA (a los suyos) y RAYO (escudo a un companero)
+    enum { VUELA, LOB, AREA, CURA, RAYO } modo = VUELA; float radio = 0, radioY = 1, borde = 1, cura = 0, aturdeRed = 0; std::string grDet, sDet;
+    bool rodea = false; float rodeaA = 0, rodeaDe = 0;       // CIRCLE: da vueltas a rodeaA de Red y se aparta si esta a menos de rodeaDe
     bool salta = false; float vSalto = 0, gravedad = 1024, modDist = 0;
     float oRadio = 0, oRadioY = 1, oDano = 0, oEmpuje = 0; std::string oGr, oSon;
     float hRadio = 0, hEmpuje = 0, hEnfria = .1f;          // CollisionWeapon: aparta a quien toca (DemolisherHerd)
 };
 static std::vector<IaTipo> iaTipos;
+// que unidades se mueven por datos (el Suppressor sigue con ia() de combate.cpp; los jefes tienen su propio guion)
+static bool iaVale(const std::string& n) {
+    if (n.find("Friendly") != std::string::npos) return false;
+    for (const char* p : {"Speeder", "Popper", "Demolisher", "Lobber", "Zoner", "Shielder", "Priest", "Flusher"}) if (n.compare(0, strlen(p), p) == 0) return true; return false;
+}
 static std::string sinBarra(std::string s) { if (!s.empty() && s[0] == '/') s.erase(0, 1); return s; }
 static void preparaIA() {
     { auto r = iaUnis.find("_PlayerUnit"); if (r != iaUnis.end()) redAgarre = num(r->second.u, "Thing.Grip", 5); }
     iaTipos.assign(uniTipos.size(), IaTipo());
     for (size_t k = 0; k < uniTipos.size(); k++) {
-        if (uniTipos[k].nom.compare(0, 7, "Speeder") != 0 && uniTipos[k].nom.compare(0, 6, "Popper") != 0 && uniTipos[k].nom.compare(0, 10, "Demolisher") != 0) continue;     // de momento Speeder, Popper y Demolisher (los demas siguen con ia() de combate.cpp)
+        { auto i = iaUnis.find(uniTipos[k].nom); if (i != iaUnis.end()) uniTipos[k].inmune = sino(i->second.u, "ImmuneToStun", false); }
+        if (!iaVale(uniTipos[k].nom)) continue;     // de momento Speeder, Popper y Demolisher (los demas siguen con ia() de combate.cpp)
         auto it = iaUnis.find(uniTipos[k].nom); if (it == iaUnis.end() || it->second.armas.empty()) continue;
         const IaUnidad& d = it->second; IaTipo& t = iaTipos[k];
         auto ia = iaArmas.find(d.armas[0]); if (ia == iaArmas.end()) continue; const Attrs& w = ia->second;
         bool salta = txt(w, "Type") == "SELF" && num(w, "SelfUpwardVelocity", 0) > 0;
         auto ip = iaProys.find(txt(w, "Projectile"));
-        if (!salta && (ip == iaProys.end() || txt(ip->second, "Type") != "HOMING" || txt(w, "Type") != "GUN")) continue;
+        if (!salta && (ip == iaProys.end() || txt(w, "Type") != "GUN" || (txt(ip->second, "Type") != "HOMING" && txt(ip->second, "Type") != "STRAIGHT" && txt(ip->second, "Type") != "LOB"))) continue;
         static const Attrs vacio; const Attrs& p = ip != iaProys.end() ? ip->second : vacio; t.usa = true;
         t.vel = num(d.u, "Speed", 0); t.acel = num(d.u, "Acceleration", 4 * t.vel); t.giro = num(d.u, "RotationSpeed", 360) * 3.14159265f / 180;
         t.vision = num(d.u, "VisionRange", 900); t.visionDanada = num(d.t, "DamagedVisionRange", t.vision); t.maxDist = num(d.t, "MaxDistance", 2000);
@@ -81,10 +90,15 @@ static void preparaIA() {
                 t.retiroDe = num(m.a, "RetreatFromDistance", 0); t.retiroA = num(m.a, "RetreatToDistance", 0); t.retiroDura = num(m.a, "RetreatDuration", 0); t.paraAlAtacar = sino(m.a, "StopToAttack", true); }
             if (m.alg == "PATHFIND") { t.tienePath = true; t.exito = num(m.a, "SuccessDistance", 100); t.desenganche = num(m.a, "DisengageTime", 0); t.paraAlAtacar = sino(m.a, "StopToAttack", true); }
         }
+        for (auto& m : d.mov) { if (m.alg == "CIRCLE") { t.rodea = true; t.rodeaA = num(m.a, "SuccessDistance", 400); t.rodeaDe = num(m.a, "RetreatFromDistance", 0); t.paraAlAtacar = sino(m.a, "StopToAttack", true); }
+            if (m.alg == "PATHFIND" && m.a.count("CoverSearchArea") && t.exito < 450) t.exito = 450; }        // APROXIMADO: el Lobber busca donde cubrirse; aqui se queda lejos
+        { std::string tp = txt(p, "Type"); t.radio = num(p, "DamageRadius", 0); t.radioY = num(p, "DamageRadiusScaleY", 1); t.borde = num(p, "DamageRadiusFalloff", 1); t.cura = num(p, "Heal", 0); t.grDet = txt(p, "DetonateGraphic"); t.sDet = sinBarra(txt(p, "DetonateSound"));
+          if (tp == "LOB") t.modo = IaTipo::LOB; else if (t.cura > 0) t.modo = IaTipo::CURA; else if (tp == "STRAIGHT" && !sino(p, "AffectsEnemies", true)) t.modo = IaTipo::RAYO; else if (tp == "STRAIGHT" && t.radio > 0) t.modo = IaTipo::AREA;
+          if (ip != iaProys.end()) for (auto& e : iaEfectos[ip->first]) if (txt(e, "Type") == "SPEED" && num(e, "Modifier", 1) < .1f && sino(e, "Active", true)) t.aturdeRed = num(e, "Duration", 0); }
         t.bufMin = .9f; t.bufMax = 1;
         for (auto& a : d.ata) if (a.alg == "ON_SIGHT") { t.bufMin = num(a.a, "RangeBufferMin", .9f); t.bufMax = num(a.a, "RangeBufferMax", 1);
             t.ataMoviendo = sino(a.a, "CanAttackWhileMoving", false); t.ataRetirando = sino(a.a, "CanAttackWhileRetreating", false); }
-        t.carga = num(w, "ChargeTime", 0); t.alcance = num(w, "WeaponRange", 500); t.recargaMin = num(w, "ReloadTimeMin", 1); t.recargaMax = num(w, "ReloadTimeMax", t.recargaMin);
+        t.carga = num(w, "ChargeTime", 0); t.alcance = num(w, "WeaponRange", t.modo == IaTipo::LOB ? t.maxDist : 500); t.exito = std::min(t.exito, std::max(20.f, t.alcance * t.bufMin * .9f)); t.recargaMin = num(w, "ReloadTimeMin", 1); t.recargaMax = num(w, "ReloadTimeMax", t.recargaMin);
         t.arco = num(w, "FiringArc", 15) * 3.14159265f / 180; t.canon = num(w, "BarrelLength", 0); t.cargador = std::max(1, (int)num(w, "ClipSize", 1));
         t.sCarga = sinBarra(txt(w, "ChargeSound")); t.sFuego = sinBarra(txt(w, "FireSound")); t.fxFuego = txt(w, "FireFx"); t.grProy = txt(p, "Graphic");
         t.pVel = num(p, "Speed", 1000); t.pAlc = num(p, "Range", 1000); t.pDano = p.count("DamageLow") ? (num(p, "DamageLow", 0) + num(p, "DamageHigh", 0)) / 2 : num(p, "Damage", 0);
@@ -121,7 +135,7 @@ static bool iaUsa(int c) { int t = vivas[c].tipo; return t >= 0 && t < (int)iaTi
 struct IaEstado { bool iniciado = false, conObjetivo = false, danada = false; V2 casa{0, 0}, v{0, 0}, ultima{0, 0}; float rumbo = 0, tRumbo = 0, quieta = 0, buf = 1, tVista = 0, retiro = 0, tDisparo = 0, tRecarga = 0, tSonFuego = 0; int disparos = 0; bool vista = false, libre = true; float tCamino = 0, tSalto = 0, tAparta = 0; std::vector<V2> camino; };
 static std::unordered_map<int, IaEstado> iaEst;
 // proyectiles de enemigos
-struct ProyE { V2 p; float ang, vel, falta, dano, giro, oz, esc; std::string gr; bool vivo; float empuje, mecha, espera; };     // mecha: s de vida (Fuse; 0 = sin); espera: StartDelay
+struct ProyE { V2 p; float ang, vel, falta, dano, giro, oz, esc; std::string gr; bool vivo; float empuje, mecha, espera; const IaTipo* bomba = nullptr; V2 de{0, 0}, a{0, 0}; float t = 0, dura = 0; };     // mecha: s de vida (Fuse; 0 = sin); espera: StartDelay
 static std::vector<ProyE> proysE;
 static float iaReloj = 0;                          // tiempo de combate (lo avanza proysPaso)
 static float redLento = 1, redLentoT = 0;          // efecto SPEED del arma al morir del Speeder sobre Red
@@ -153,6 +167,27 @@ static std::vector<V2> iaCamino(V2 de, V2 a) {
     if (desde[fin] < 0) return {};
     std::vector<V2> r; for (int i = fin; i != ini; i = desde[i]) r.push_back(centro(i)); std::reverse(r.begin(), r.end()); return r;
 }
+// golpe de zona sobre Red: dano (menos hacia el borde), empujon y, si el arma lo dice, un momento sin poder andar
+static void zonaDana(const IaTipo& t, V2 en, const char* quien) {
+    if (!t.grDet.empty()) fxPonEn(t.grDet, en.x, en.y); if (!t.sDet.empty()) suenaEn(t.sDet.c_str(), en.x, en.y);
+    float dx = oidoRed.x - en.x, dy = oidoRed.y - en.y, r = t.radio + RED_RADIO, d = sqrtf(dx * dx + dy / std::max(t.radioY, .01f) * dy / std::max(t.radioY, .01f)); if (d > r) return;
+    float k = 1 + (t.borde - 1) * d / r, L = std::max(1.f, sqrtf(dx * dx + dy * dy)); danaRed(t.pDano * k); redEmpuje.x += dx / L * std::min(t.pEmpuje, 2500.f) * k; redEmpuje.y += dy / L * std::min(t.pEmpuje, 2500.f) * k;      // APROXIMADO: el empujon, con tope
+    if (t.aturdeRed > 0) { redLento = 0; redLentoT = t.aturdeRed; } apunta("  combate: %s da a Red en zona (%.1f)\n", quien, t.pDano * k);
+}
+// Priest y Shielder: su objetivo son los suyos, no Red
+static void iaApoyo(int c, float dt) {
+    Viva& w = vivas[c]; const IaTipo& t = iaTipos[w.tipo]; IaEstado& s = iaEst[c]; if (w.aturde > 0 || !w.iaAtaca) return; V2 yo{cosas[c].x, cosas[c].y};
+    if (t.modo == IaTipo::CURA) {        // a todos los que tenga cerca y no esten enteros; un pulso cada Cooldown, como mucho uno por fotograma de 1/60
+        bool alguno = false; for (size_t k = 0; k < vivas.size(); k++) if ((int)k != c && uniViva((int)k) && vivas[k].tipo != w.tipo) { float dx = cosas[k].x - yo.x, dy = (cosas[k].y - yo.y) / std::max(t.radioY, .01f), m = uniTipos[vivas[k].tipo].hp;
+            if (dx * dx + dy * dy < t.radio * t.radio && vivas[k].vida < m) { vivas[k].vida = std::min(m, vivas[k].vida + t.cura * dt / std::max(t.enfria, 1 / 60.f)); alguno = true; } }
+        { static float t0 = -9; if (alguno) { if (iaReloj - t0 > 2) apunta("  combate: Priest cura a los suyos\n"); t0 = iaReloj; } }
+        if (alguno && !t.fxFuego.empty() && iaReloj - s.tSonFuego > 1) { s.tSonFuego = iaReloj; fxPon(t.fxFuego, c, uniTipos[w.tipo].esc, uniTipos[w.tipo].oz); if (!t.sFuego.empty()) suenaEn(t.sFuego.c_str(), yo.x, yo.y); }
+        return; }
+    int mejor = -1; float md = t.alcance; for (size_t k = 0; k < vivas.size(); k++) if ((int)k != c && uniViva((int)k)) { int q = vivas[k].tipo; if (q < (int)iaTipos.size() && iaTipos[q].usa && iaTipos[q].modo == IaTipo::RAYO) continue;
+        float dx = cosas[k].x - yo.x, dy = cosas[k].y - yo.y, d = sqrtf(dx * dx + dy * dy); if (d < md && lineaLibre(yo, {cosas[k].x, cosas[k].y})) { md = d; mejor = (int)k; } }
+    if (mejor < 0) { w.t = 0; return; } giraHacia(w.ang, atan2f(-(cosas[mejor].y - yo.y), cosas[mejor].x - yo.x), t.giro, dt); w.t += dt; if (w.t < t.carga) return;
+    { static float t0 = -9; if (iaReloj - t0 > 2) apunta("  combate: Shielder protege a %s (%u)\n", cosas[mejor].nombre.c_str(), cosas[mejor].id); t0 = iaReloj; } escudo[mejor] = .15f; rayos.push_back({yo, {cosas[mejor].x, cosas[mejor].y}, 1.f});
+}
 static void iaDatos(int c, float dt, V2 red) {
     Viva& w = vivas[c]; const IaTipo& t = iaTipos[w.tipo]; IaEstado& s = iaEst[c]; w.anda = false;
     V2 yo{cosas[c].x, cosas[c].y};
@@ -171,9 +206,10 @@ static void iaDatos(int c, float dt, V2 red) {
         if (d < (s.danada ? t.visionDanada : t.vision) && s.vista) { s.conObjetivo = true; s.quieta = t.quietoAlVer; s.buf = azarEntre(t.bufMin, t.bufMax); if (!t.sVer.empty() && t.sVer != "null") suenaEn(t.sVer.c_str(), yo.x, yo.y); }
     } else if (d > t.maxDist) s.conObjetivo = false;
     if (s.quieta > 0) { s.quieta -= dt; giraHacia(w.ang, atan2f(-dy, dx), t.giro, dt); return; }       // se para un momento al ver a Red
+    bool apoyo = t.modo == IaTipo::CURA || t.modo == IaTipo::RAYO; if (apoyo) iaApoyo(c, dt);
     // ataque: cargar (sin moverse), disparar, recargar
     V2 quiere{0, 0}; float velMax = t.vel;
-    w.t += dt;
+    if (!apoyo) w.t += dt;
     if (t.salta) {
         // en el aire: sube y cae; al tocar el suelo, la onda (OnTouchdownWeapon) y la espera hasta el siguiente salto,
         // mas larga cuanto mas cerca esta el objetivo (DistanceCooldownModifier: hasta xN a 100 o menos)
@@ -197,7 +233,10 @@ static void iaDatos(int c, float dt, V2 red) {
         giraHacia(w.ang, atan2f(-dy, dx), t.giro, dt);
         for (s.tDisparo -= dt; s.tDisparo <= 0 && s.disparos < t.cargador; s.tDisparo += t.enfria) {
             float a = w.ang; V2 boca{yo.x + cosf(a) * t.canon, yo.y - sinf(a) * t.canon}; s.disparos++;
-            proysE.push_back({boca, a, t.pVel, t.pAlc, t.pDano, t.pGiro, t.pOz, t.pEsc, t.grProy, true, t.pEmpuje, t.pMecha, t.pRetraso});
+            ProyE q{boca, a, t.pVel, t.pAlc, t.pDano, t.pGiro, t.pOz, t.pEsc, t.grProy, true, t.pEmpuje, t.pMecha, t.pRetraso};
+            if (t.modo == IaTipo::LOB) { q.bomba = &t; q.de = yo; q.a = obj; q.dura = std::max(.6f, d / 900); }         // APROXIMADO: cuanto tarda el arco en caer
+            if (t.modo == IaTipo::AREA) { q.bomba = &t; q.de = q.a = boca; q.dura = std::max(.05f, t.pRetraso); }
+            proysE.push_back(q);
             // APROXIMADO: un sonido de disparo cada 0,2 s como mucho (FMOD limita las instancias de cada evento; 20 disparos seguidos llenaban las voces)
             if (!t.sFuego.empty() && iaReloj - s.tSonFuego >= .2f) { s.tSonFuego = iaReloj; suenaEn(t.sFuego.c_str(), yo.x, yo.y); }
             s.v.x += cosf(a) * t.retroceso; s.v.y -= sinf(a) * t.retroceso;          // SelfVelocity (el Popper retrocede al disparar)
@@ -206,7 +245,7 @@ static void iaDatos(int c, float dt, V2 red) {
     else if (w.fase == RECARGA) { if (w.t >= s.tRecarga) { w.fase = QUIETA; w.t = 0; s.buf = azarEntre(t.bufMin, t.bufMax); } }
     }
     bool atacando = !t.salta && (w.fase == CARGA || w.fase == FUEGO);
-    if (s.conObjetivo && w.iaAtaca && w.fase == QUIETA && s.vista && d <= t.alcance * s.buf && fabsf(difAng(atan2f(-dy, dx), w.ang)) < t.arco) {
+    if (!apoyo && s.conObjetivo && w.iaAtaca && w.fase == QUIETA && s.vista && d <= t.alcance * s.buf && fabsf(difAng(atan2f(-dy, dx), w.ang)) < t.arco) {
         w.fase = CARGA; w.t = 0; if (!t.sCarga.empty()) suenaEn(t.sCarga.c_str(), yo.x, yo.y); atacando = true; }
     // movimiento: retirarse si Red se acerca demasiado (RANDOM con Retreat*); al atacar se para salvo que pueda atacar moviendose o retirandose
     if (s.conObjetivo && t.retiroDe > 0 && s.retiro <= 0 && d < t.retiroDe) s.retiro = t.retiroDura;
@@ -214,7 +253,10 @@ static void iaDatos(int c, float dt, V2 red) {
     bool para = atacando && t.paraAlAtacar && !t.ataMoviendo && !(s.retiro > 0 && t.ataRetirando);
     if (w.iaAnda && s.retiro > 0 && !para) { quiere = {-dx / std::max(d, 1.f), -dy / std::max(d, 1.f)}; }
     else if (w.iaAnda && !para) {
-        if (s.conObjetivo && t.tienePath) {
+        if (s.conObjetivo && t.rodea) {          // CIRCLE: si esta lejos se acerca, si esta muy cerca se aparta y si no, gira alrededor (cada unidad en su sentido)
+            float ux = dx / std::max(d, 1.f), uy = dy / std::max(d, 1.f), g = c & 1 ? 1.f : -1.f, k = d > t.rodeaA * 1.15f ? 1.f : d < t.rodeaDe ? -1.f : 0; if (k > 0 && !s.libre) g *= 2;
+            float lx = -uy * g, ly = ux * g, qx = ux * k + lx * (k ? .5f : 1), qy = uy * k + ly * (k ? .5f : 1), L = std::max(.01f, sqrtf(qx * qx + qy * qy)); quiere = {qx / L, qy / L};
+        } else if (s.conObjetivo && t.tienePath && t.modo != IaTipo::RAYO) {
             if (d > t.exito) { float a = atan2f(dy, dx);
                 // si la linea recta esta tapada, sigue un camino por la rejilla (se rehace cada 0,5 s): va al punto mas lejano del camino que se ve
                 if (!s.libre) { if ((s.tCamino -= dt) <= 0) { s.tCamino = .5f; s.camino = iaCamino(yo, obj); }
@@ -247,9 +289,10 @@ static void iaMuere(int c) {           // arma al morir: area que ralentiza a Re
     if (dx * dx + dy * dy < t.mRadio * t.mRadio && t.mDura > 0) { redLento = t.mLento; redLentoT = t.mDura; apunta("  combate: %s ralentiza a Red (x%.2f, %.0f s)\n", cosas[c].nombre.c_str(), t.mLento, t.mDura); }
 }
 static void proysPaso(float dt, V2 red) {
-    iaReloj += dt;
+    iaReloj += dt; for (auto& e : escudo) if (e.second > 0) e.second -= dt;
     if (redLentoT > 0 && (redLentoT -= dt) <= 0) redLento = 1;
     for (auto& q : proysE) if (q.vivo) {
+        if (q.bomba) { q.t += dt; float k = std::min(1.f, q.t / q.dura); q.p = {q.de.x + (q.a.x - q.de.x) * k, q.de.y + (q.a.y - q.de.y) * k}; q.oz = 4 * k * (1 - k) * 260 * std::min(1.f, q.dura); if (k >= 1) { q.vivo = false; zonaDana(*q.bomba, q.a, q.bomba->modo == IaTipo::LOB ? "una bomba" : "un golpe"); } continue; }
         if (q.espera > 0) { q.espera -= dt; continue; }
         if (q.mecha > 0 && (q.mecha -= dt) <= 0) { q.vivo = false; continue; }
         float dx = red.x - q.p.x, dy = red.y - q.p.y; giraHacia(q.ang, atan2f(-dy, dx), q.giro, dt);

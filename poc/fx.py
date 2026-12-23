@@ -25,15 +25,20 @@ def slides(a):
         a = A.get(a.get('InheritFrom'))
     return []
 # lo que piden los guiones del mapa (no las de Red: esas van con anims.py) y sus cadenas e hijas
-gui = ''.join(open(C + '/Scripts/' + f, encoding='utf-8', errors='replace').read() for f in os.listdir(C + '/Scripts')
-              if f.startswith(MAPA) or MAPA == 'Welcome01' and f.startswith('Welcome'))
+if MAPA == 'Welcome01':
+    gui = ''.join(open(C + '/Scripts/' + f, encoding='utf-8', errors='replace').read() for f in os.listdir(C + '/Scripts')
+                  if f.startswith(MAPA) or MAPA == 'Welcome01' and f.startswith('Welcome'))
+else:
+    from importes import texto; gui = texto(C, MAPA)
+faltan = []
 pedidas = set()
-for m in re.finditer(r'(PlayOverheadAnimation|PlayAnimation)\(\{([^}]*)\}', gui):
+for m in re.finditer(r'(PlayOverheadAnimation|PlayAnimation)\s*\(\s*\{([^}]*)\}', gui):
     n = re.search(r'Name\s*=\s*"([^"]+)"', m.group(2))
     if n and '"Player"' not in m.group(2) and n.group(1) in A: pedidas.add(n.group(1))
 # las que los guiones pasan a sus propias funciones como argumento (Riser(50775, "CardCube", 50) -> PlayAnimation({ Name = riserAnimation }))
 for m in re.finditer(r'\bRiser\(\s*\w+\s*,\s*"([^"]+)"', gui):
     if m.group(1) in A: pedidas.add(m.group(1))
+if re.search(r'(?<!function )\bTrace(Ready|Integrate)\(', gui.replace('function TraceReady', '').replace('function TraceIntegrate', '')): pedidas.add('CardCube')      # el cubo de datos que entra en el Transistor
 # las de Crash() (PlayerWeapons.xml, Slam: StartFx y los Effect BackFx/FrontFx del aturdido)
 # y las de Breach() (Snipe: Graphic SnipeProjectileA con su rastro, StartFx SnipeImpact)
 for n in ['SlamFlash', 'DebuffBack', 'DebuffFront', 'SnipeProjectileA', 'SnipeProjectileTrailA', 'SnipeImpact']:
@@ -88,18 +93,24 @@ def moveAI(n, k, d):   # el ultimo MoveAI con ese dato (el de perseguir)
         n = UD[n].get('InheritFrom')
     return d
 huevos, obstaculos = {}, []
+# cuerpos que en el original son un video (VideoTexture) y no imagenes sueltas: aqui van sin imagenes y con el nombre de su .vta ('VID1')
+VIDEOS = {'SybilIdle', 'SybilAttack', 'SybilCrawl', 'BerserkerTransition', 'MonsterAttackVertical', 'MonsterAttackVerticalOut', 'MonsterAttackWall', 'MonsterTail', 'MonsterHeadDeath'}
+def huevoDe(h):
+    if h not in huevos:
+        conI, n, vis = False, h, set()
+        while n in OD and n not in vis: vis.add(n); conI = conI or OD[n].find('Interact') is not None; n = OD[n].get('InheritFrom')
+        huevos[h] = (h, anim(hereda(OD, h, 'Graphic', 'Thing')), anim(hereda(OD, h, 'ActivateGraphic', 'Thing')), float(hereda(OD, h, 'HatchTime', 'Thing', 0)), hereda(OD, h, 'HatchName', 'Thing', '').replace('null', ''),
+                     float(hereda(OD, h, 'Distance', 'Interact', 60)) if conI else -1, anim(hereda(OD, h, 'UserFx', 'Interact')), anim(hereda(OD, h, 'DeathFx', 'Life')))      # -1: no se puede recoger (los de los jefes)
 def huevo(nu):         # OnDeathWeapon -> su proyectil -> SpawnOnDetonate (el huevo)
     w = uat(nu, 'OnDeathWeapon')
     if not w or w == 'null': return ''
     pr = hereda(WD, w, 'Projectile'); h = hereda(PD, pr, 'SpawnOnDetonate') if pr else None
     if not h or h not in OD: return ''
-    if h not in huevos:
-        hn = hereda(OD, h, 'HatchName', 'Thing', '')
-        huevos[h] = (h, anim(hereda(OD, h, 'Graphic', 'Thing')), anim(hereda(OD, h, 'ActivateGraphic', 'Thing')), float(hereda(OD, h, 'HatchTime', 'Thing', 0)), hn,
-                     float(hereda(OD, h, 'Distance', 'Interact', 60)), anim(hereda(OD, h, 'UserFx', 'Interact')), anim(hereda(OD, h, 'DeathFx', 'Life')))
-    return h
+    huevoDe(h); return h
 mapaT = json.load(open(f'{C}/Maps/{MAPA}.thing_text', encoding='utf-8-sig'))
-nombresU = sorted({t['Name'] for t in mapaT if t.get('DataType') == 'UNIT' and t['Name'] != '_PlayerUnit'})
+nombresU = sorted({t['Name'] for t in mapaT if t.get('DataType') == 'UNIT' and t['Name'] != '_PlayerUnit'} | {n for m in re.findall(r'\["ExtraTypes"\]\s*=\s*\{([^}]*)\}', gui) for n in re.findall(r'"(\w+)"', m) if n in UD})      # y las que invoca el Summoner (Extras de los guiones)
+for on in sorted({t['Name'] for t in mapaT if t.get('DataType') == 'OBSTACLE'}):      # huevos puestos en el mapa: los saca el guion con Activate (Elevators01, Monster01)
+    if hereda(OD, on, 'HatchType', 'Thing') == 'UNIT' and hereda(OD, on, 'HatchName', 'Thing') in UD: huevoDe(on); nombresU.append(hereda(OD, on, 'HatchName', 'Thing'))
 unidades, hechas = [], set()
 while nombresU:
     nu = nombresU.pop(0)
@@ -120,11 +131,41 @@ while nombresU:
     if hv and huevos[hv][4] and huevos[hv][4] not in hechas: nombresU.append(huevos[hv][4])     # lo que nace del huevo
     extra = [anim(hereda(WD, w, 'Graphic')) if w else '', anim(uat(nu, 'HitGraphic', 'Life')), anim(uat(nu, 'DeathGraphic', 'Life')), anim(uat(nu, 'HatchGraphic', 'Thing')),
              anim(hereda(PD, pr, 'Graphic')) if pr else '', anim(hereda(WD, w, 'FireFx')) if w else '']
+    if pr and anim(hereda(PD, pr, 'DetonateGraphic')): pedidas.add(anim(hereda(PD, pr, 'DetonateGraphic')))
     num = [fw('ChargeTime', 0), fw('ClipSize', 1), fw('Cooldown', 0), fw('ReloadTime', 0), fw('WeaponRange', 0), dano, fp('Range', 0), fw('NumProjectiles', 1),
            float(moveAI(nu, 'SuccessDistance', 0)), float(uat(nu, 'VisionRange', None, 900)), float(uat(nu, 'RotationSpeed', None, 360))]
-    unidades.append((nu, gr, pa, float(uat(nu, 'MinScale', 'Thing', 1)), float(uat(nu, 'OffsetZ', 'Thing', 0)), float(uat(nu, 'Health', 'Life', 0)), float(uat(nu, 'Speed', None, 0)), extra, num, hv))
+    unidades.append((nu, gr, pa, next((t.get('Scale', 1) for t in mapaT if nu.startswith('Monster') and t['Name'] == nu), 0) or float(uat(nu, 'MinScale', 'Thing', 0) or uat(nu, 'Scale', 'Thing', 1)), float(uat(nu, 'OffsetZ', 'Thing', 0)), float(uat(nu, 'Health', 'Life', 0)), float(uat(nu, 'Speed', None, 0)), extra, num, hv))
     for g in [gr, pa] + extra:
         if g: pedidas.add(g)
+    # cuerpo de video: tambien el de cargar, el de volver y el de aparecer; y lo que suelta al nacer (OnSpawnWeapon)
+    if at(A[gr], 'VideoTexture') in VIDEOS:
+        for g in [anim(hereda(WD, w, 'ChargeGraphic')) if w else '', anim(hereda(WD, w, 'IdleGraphic')) if w else '', anim(uat(nu, 'PhaseInGraphic'))]:
+            if g: pedidas.add(g)
+        sw = uat(nu, 'OnSpawnWeapon'); sp = hereda(WD, sw, 'Projectile') if sw else None; sh = hereda(PD, sp, 'SpawnOnDetonate') if sp else None
+        if sh in OD:
+            huevoDe(sh)
+            if huevos[sh][4]: nombresU.append(huevos[sh][4])
+    # la espina (Monster01): el arma al caer (la cola clavada) y lo que suelta el golpe; la cabeza: cargar, disparar, su rayo y el aliento que deja huevos
+    if nu.startswith('Monster'):
+        lsw = uat(nu, 'LastStandWeapon'); extraW = [x for x in (w, uat(nu, 'OnTouchdownWeapon'), lsw) if x and x != 'null']; prs = []
+        for x in extraW:
+            for k in ('Graphic', 'ChargeGraphic', 'IdleGraphic', 'FireFx', 'ChargeFx'):
+                if anim(hereda(WD, x, k)): pedidas.add(anim(hereda(WD, x, k)))
+            if hereda(WD, x, 'Projectile'): prs.append(hereda(WD, x, 'Projectile'))
+        while prs:
+            q = prs.pop(); so = hereda(PD, q, 'SpawnOnDetonate')
+            for k in ('Graphic', 'StartFx', 'StartFx2', 'DetonateGraphic'):
+                if anim(hereda(PD, q, k)): pedidas.add(anim(hereda(PD, q, k)))
+            if so in PD: prs.append(so)
+            elif so in OD: huevoDe(so); nombresU += [huevos[so][4]] if huevos[so][4] else []
+        for g in ('MonsterTail', 'MonsterTorsoDead', 'MonsterHeadDeath'):
+            if g in A: pedidas.add(g)
+    # arma al morir de la bomba (BombExplode): mecha y estallido
+    dw = uat(nu, 'OnDeathWeapon')
+    if nu.startswith('BombUnit') and dw and dw != 'null':
+        dp = hereda(WD, dw, 'Projectile')
+        for k in ('TrippedGraphic', 'DetonateGraphic'):
+            if dp and anim(hereda(PD, dp, k)): pedidas.add(anim(hereda(PD, dp, k)))
     # arma al tocar el suelo (OnTouchdownWeapon, el salto del Demolisher): su grafico y el de la detonacion de su proyectil
     tw = uat(nu, 'OnTouchdownWeapon')
     if tw and tw != 'null':
@@ -158,31 +199,38 @@ for w in ('ClusterbombGP', 'Blink', 'Jumper', 'Hide'):
     for g in [anim(hereda(WD, w, 'FireFx'))] + [anim(e) for e in efs if e] + [anim(hereda(PD, q, k)) for q in prs for k in ('Graphic', 'DetonateGraphic', 'DissipateGraphic')]:
         if g: pedidas.add(g)
 # resumen al acabar una pelea (CombatScripts: CombatEndPresentation): enemigos del mapa, marca y barra de experiencia; y la niebla de Mask()
-for n in ['CombatOver_' + u for u in ('Suppressor', 'Speeder', 'Popper', 'Demolisher')] + ['CombatOver_Checkoff', 'CombatOver_XpPipFull', 'CombatOver_XpPipEmpty', 'StealthCloud', 'Terminal_FashionWeek01', 'Terminal_FashionWeek03', 'Terminal_MascotLogo01', 'Terminal_MascotLogo03']:
+for n in ['CombatOver_' + u for u in sorted({'Sybil' if u[0].startswith('Berserker') else re.sub(r'Level\d$', '', u[0]) for u in unidades} | {'Suppressor', 'Speeder', 'Popper', 'Demolisher'})] + [anim(uat(u[0], 'DeathFx', 'Life')) for u in unidades if u[0] == 'Summoner'] + (['ZonerFlashFlare', 'ZonerDodge'] if any(u[0].startswith('Zoner') for u in unidades) else []) + ['CombatOver_Checkoff', 'CombatOver_XpPipFull', 'CombatOver_XpPipEmpty', 'StealthCloud', 'Terminal_FashionWeek01', 'Terminal_FashionWeek03', 'Terminal_MascotLogo01', 'Terminal_MascotLogo03']:
     if n in A: pedidas.add(n)
+def vacio(n):          # sin dibujo propio: solo hace nacer su VisualFx, y lleva el de ese
+    fp = limpia(at(A[n], 'FilePath', '')); return fp in ('blank', 'blank_invisible') and anim(at(A[n], 'VisualFx')) and n.startswith('Monster')
 cola = list(pedidas)
 while cola:
     n = cola.pop()
-    for k in ('ChainTo', 'ChildAnimation'):
+    for k in ('ChainTo', 'ChildAnimation') + (('VisualFx',) if at(A[n], 'VideoTexture') in VIDEOS else ()):
         h = at(A[n], k)
         if h and h != 'null' and h in A and h not in pedidas: pedidas.add(h); cola.append(h)
 REC, DONDE = manifiestos(C)
 TIPOS = {'BOOK': 0, 'SLIDE': 1, 'CONSTANT': 2}
-anims, usados, faltan = [], set(), []
+anims, usados = [], set(); ANGULOS, PEQUE = {}, set()      # direcciones que quedan de las reducidas; imagenes que se guardan a menos tamano
 for n in sorted(pedidas):
-    a = A[n]; t = at(a, 'Type', 'CONSTANT'); fp = limpia(at(a, 'FilePath', ''))
+    a = A[at(A[n], 'VisualFx')] if vacio(n) else A[n]; t = at(a, 'Type', 'CONSTANT'); fp = limpia(at(a, 'FilePath', ''))
     if t not in TIPOS or not fp: faltan.append(n); continue
+    if at(a, 'VideoTexture') in VIDEOS: anims.append((n, a, t, [])); continue
     nf = int(at(a, 'NumFrames', 1)) * max(1, int(at(a, 'NumAngles', 1)))
     if t == 'CONSTANT': imgs = [fp if fp in REC else fp + '0001' if fp + '0001' in REC else fp + '0000']
     else: imgs = [fp + '%04d' % (i + 1) for i in range(nf)]
-    if not all(i in REC for i in imgs): faltan.append(n); continue
+    # cuerpos con solo parte de sus direcciones (MinValidAngle, MaxValidAngle): una de cada dos; las que no existen, la de InvalidAngleDefault
+    if t == 'BOOK' and int(at(a, 'NumAngles', 1)) >= 128 and int(at(a, 'InvalidAngleDefault', at(a, 'NumAngles')) if 'Torso' in n else at(a, 'InvalidAngleDefault', 0)):
+        hay = [i for i in range(0, nf, 2) if imgs[i] in REC]; base = 3 * nf // 4
+        if hay: imgs = [imgs[min(hay, key=lambda j: abs(j - (i if i in hay else base)))] for i in range(0, nf, 2)]; ANGULOS[n] = nf // 2; PEQUE.update(imgs)
+    if not imgs or not all(i in REC for i in imgs): faltan.append(n); continue
     usados |= {REC[i][10] for i in imgs}
     anims.append((n, a, t, imgs))
 # flyers (FlyerSettings.xml) que arrancan los guiones del mapa: StartFlyers({ Name = ... })
 FL = {}
 for x in ET.fromstring(open(C + '/Game/FlyerSettings.xml', encoding='utf-8-sig').read()).iter('FlyerSettings'): FL[x.get('Name')] = x
 flyers = []
-for n in sorted(set(re.findall(r'StartFlyers\(\{[^}]*Name\s*=\s*"([^"]+)"', gui))):
+for n in sorted(set(re.findall(r'StartFlyers\s*\(\s*\{[^}]*Name\s*=\s*"([^"]+)"', gui))):
     x = FL.get(n)
     if x is None: faltan.append('flyer ' + n); continue
     tex = []
@@ -202,7 +250,7 @@ for _, _, tex in flyers:
 lista = []
 for i in recs:
     g = REC[i]; im = IM[g[10]].crop((g[0], g[1], g[0] + g[2], g[1] + g[3]))
-    im = im.resize((max(1, round(g[2] * ESC)), max(1, round(g[3] * ESC))), Image.BOX)
+    e = ESC * (.6 if i in PEQUE else 1); im = im.resize((max(1, round(g[2] * e)), max(1, round(g[3] * e))), Image.BOX)
     r_, g_, b_, a_ = im.split(); im = Image.merge('RGBA', [ImageChops.multiply(c, a_) for c in (r_, g_, b_)] + [a_])   # alfa premultiplicada (la capa de interfaz mezcla asi)
     lista.append((i, im))
 lista.sort(key=lambda t: -t[1].height); TAM = 2048; paginas = []; px = py = fila = TAM
@@ -220,10 +268,10 @@ with open(SAL, 'wb') as o:
     for n, a, t, imgs in anims:
         nom = lambda s: (s if s and s != 'null' else '').encode()[:63]
         # tiempos: BOOK, una imagen por fotograma de 60 o repartidas en Duration/DurationFrames; SLIDE, DurationFrames de cada Slide; CONSTANT, Duration
-        sl = [int(x.get('DurationFrames', 1)) for x in slides(a)] if t == 'SLIDE' else []
-        dur = f(a, 'Duration', 0) or f(a, 'DurationFrames', 0) / 60
-        cab = struct.pack('<64s64s64sBBBB12f', n.encode()[:63], nom(at(a, 'ChainTo')), nom(at(a, 'ChildAnimation')), TIPOS[t], at(a, 'Loop', 'false') == 'true',
-                          max(1, int(at(a, 'NumAngles', 1))), 0,
+        sl = [min(65535, int(x.get('DurationFrames', 1))) for x in slides(a)] if t == 'SLIDE' else []
+        dur = f(a, 'Duration', 0) or f(a, 'DurationFrames', 0) / 60 or (f(a, 'RandomDurationMin', 0) + f(a, 'RandomDurationMax', 0)) / 2      # al azar: la media
+        cab = struct.pack('<64s64s64sBBBB12f', n.encode()[:63], nom(at(a, 'ChainTo')), nom(at(a, 'ChildAnimation') if at(a, 'ChildAnimation') not in (None, 'null') or imgs or not at(a, 'VideoTexture') in VIDEOS else at(A.get(at(a, 'VisualFx')), 'ChildAnimation')), TIPOS[t], 1 if at(a, 'Loop', 'false') == 'true' else 2 if at(a, 'HoldLastFrame', 'false') == 'true' or n in ('MonsterTail', 'MonsterTailEmbedded', 'MonsterTailReturnToIdle', 'MonsterHeadDeath2') else 0,
+                          ANGULOS.get(n, max(1, int(at(a, 'NumAngles', 1)))), at(a, 'PlayBackwards', 'false') == 'true',
                           f(a, 'DefaultScale', 1), f(a, 'OffsetX', 0), f(a, 'OffsetY', 0), dur, f(a, 'StartOpacity', f(a, 'Opacity', 1)), f(a, 'EndOpacity', f(a, 'Opacity', 1)),
                           f(a, 'StartScale', 1), f(a, 'EndScale', f(a, 'StartScale', 1)), f(a, 'Red', 1), f(a, 'Green', 1), f(a, 'Blue', 1), f(a, 'PlaySpeed', 1))
         o.write(cab + struct.pack('<2I', len(imgs), len(sl)) + struct.pack('<%dH' % len(sl), *sl))
@@ -245,6 +293,9 @@ with open(SAL, 'wb') as o:
     # 'OBS1': obstaculos con vida (vida, regeneracion por s en fraccion, reaparicion min/max, radio, efecto al golpear, grafico al morir)
     o.write(b'OBS1' + struct.pack('<I', len(obstaculos)))
     for on, hp, rg, r0, r1, ra, hit, mu in obstaculos: o.write(struct.pack('<64s5f64s64s', on.encode()[:63], hp, rg, r0, r1, ra, hit.encode(), mu.encode()))
+    # 'VID1': animaciones cuyo cuerpo es un video: nombre, video, imagenes por direccion y altura (OffsetZ)
+    vs = [(n, at(a, 'VideoTexture'), len(slides(a)) if t == 'SLIDE' else int(at(a, 'NumFrames', 1)), f(a, 'OffsetZ', 0)) for n, a, t, imgs in anims if not imgs]
+    if vs: o.write(b'VID1' + struct.pack('<I', len(vs)) + b''.join(struct.pack('<64s64sIf', n.encode(), v.encode(), k, z) for n, v, k, z in vs))
     # 'IAU1': la IA con la que empieza cada unidad del mapa (UseTargetAI, UseMoveAI, UseAttackAI); los guiones la encienden o apagan despues
     ias = [(t['Id'], (1 if t.get('UseTargetAI') else 0) | (2 if t.get('UseMoveAI') else 0) | (4 if t.get('UseAttackAI') else 0)) for t in mapaT if t.get('DataType') == 'UNIT' and t['Name'] != '_PlayerUnit']
     o.write(b'IAU1' + struct.pack('<I', len(ias)) + b''.join(struct.pack('<2I', *x) for x in ias))

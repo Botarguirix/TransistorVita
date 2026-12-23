@@ -1,0 +1,17 @@
+# Rooftops03: cinco salas de la Camerata hasta el ascensor
+espera 4
+ir 10247
+pelea EnemyK
+usa 10245
+ir 10266
+pelea EnemyL
+usa 10377
+espera 25
+ir 10250
+ir 10268
+pelea EnemyM
+ir 10278
+pelea EnemyN
+usa 10042
+usa 10009
+espera 10

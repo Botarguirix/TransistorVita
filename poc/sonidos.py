@@ -7,9 +7,13 @@ from concurrent.futures import ThreadPoolExecutor
 from fsb import fsb
 C, exe, sal, mapa = sys.argv[1:5]
 B = C + '/Audio/AudenFMOD/Build/Desktop/'
-gui = ''.join(open(C + '/Scripts/' + f, encoding='utf-8', errors='replace').read() for f in os.listdir(C + '/Scripts')
-              if f.startswith(mapa) or mapa == 'Welcome01' and (f.startswith('WelcomeIntroduction') or f.startswith('WelcomeAudio')))
-pedidos = set(m.strip('/') for m in re.findall(r'Play(?:Music|Ambience)\(\{\s*Name\s*=\s*"([^"]+)"', gui))
+if mapa == 'Welcome01':
+    gui = ''.join(open(C + '/Scripts/' + f, encoding='utf-8', errors='replace').read() for f in os.listdir(C + '/Scripts')
+                  if f.startswith(mapa) or mapa == 'Welcome01' and (f.startswith('WelcomeIntroduction') or f.startswith('WelcomeAudio')))
+else:
+    from importes import texto; gui = texto(C, mapa)
+pedidos = set(m.strip('/') for m in re.findall(r'Play(?:Music|Ambience)\s*\(\s*\{\s*Name\s*=\s*"([^"]+)"', gui))
+if mapa != 'Welcome01': pedidos |= {m for m in re.findall(r'"/?(Music/[A-Za-z0-9_]+)"', gui) if not m.lower().endswith('_3d')}      # musicas que los guiones guardan en una variable
 os.makedirs(sal, exist_ok=True)
 eventos, tareas = {}, []
 def banco(f):
@@ -22,12 +26,20 @@ for f in ['AudenFMOD_Music.bank', 'AudenFMOD_Ambience.bank']:
         # la pista con el mismo nombre, o las que empiezan por el nombre y siguen en mayusculas (capas de la misma musica)
         ok = [x for x in L if x[6] == n] or [x for x in L if x[6].startswith(n) and re.fullmatch(r'[A-Z]+', x[6][len(n):])]
         if not ok and '_' in n:          # MainTheme_MC: las capas de MainTheme y la que dice 'forMC'
-            b, v = n.rsplit('_', 1); ok = [x for x in L if x[6].startswith(b) and (re.fullmatch(r'[A-Z]+', x[6][len(b):]) or x[6].endswith('for' + v))]
+            b, v = n.rsplit('_', 1); ok = [x for x in L if x[6].startswith(b) and (re.fullmatch(r'[A-Z]+', x[6][len(b):]) or x[6].endswith('for' + v))] or [x for x in L if x[6] == b]
+        if not ok and re.search(r'\d$', n):          # MotorcycleAmbience2: la muestra sin el numero de version
+            ok = [x for x in L if x[6] == re.sub(r'\d+$', '', n)]
+        # version numerada (TrailerSong -> TrailerSongV3) y capas en minusculas (Lounge -> LoungeDrums...; las DIRTY son otra mezcla)
+        b = re.sub(r'_(MC|3d|3D)$', '', n); ok = ok or [x for x in L if re.fullmatch(re.escape(b) + r'(Long)?V\d+', x[6])]
+        capas = [x for x in L if re.fullmatch(re.escape(b) + r'(Drums|Vocals|Guitars|Keys)', x[6])]; ok = capas + ok if capas else ok
         if ok: eventos[ev] = [x[6] for x in ok]; tareas += [(p, ini, x) for x in ok]
 # efectos: eventos FMOD por nombre; las variantes numeradas (Footsteps_Concrete_1, _2...) se eligen al azar al sonar ('?')
 GEN = ('Standard', 'Combat', 'UI', 'Camera', 'Terminal', 'PlayerProgress', 'Focus')
 gui2 = gui + ''.join(open(C + '/Scripts/' + f, encoding='utf-8', errors='replace').read() for f in os.listdir(C + '/Scripts') if f.startswith(GEN))
-efx = set(m.strip('/') for m in re.findall(r'PlaySound\(\{\s*Name\s*=\s*"([^"]+)"', gui2))
+efx = set(m.strip('/') for m in re.findall(r'PlaySound\s*\(\s*\{\s*Name\s*=\s*"([^"]+)"', gui2))
+if '"Summoner"' in gui: efx |= {'SFX/Enemy Sounds/Summoner/SummonerOnDeath', 'SFX/Enemy Sounds/Summoner/SummonerOnHit'}
+efx |= {'SFX/World Sounds/SandboxDoorUse', 'SFX/Enemy Sounds/EnergyShieldOnHit'}
+efx |= {m.strip('/') for m in re.findall(r'PlaySpeech\s*\(\s*\{\s*Name\s*=\s*"(/?SFX/[^"]+)"', gui)}      # quejidos y risas
 # combate (hito 4): los que piden las armas, unidades y obstaculos de la primera pelea en sus XML (PlayerWeapons Slam, Suppressor, PlayerUnits, Virus, Eggs)
 efx |= {'SFX/Menu Sounds/PowerToggleNEW', 'SFX/Player Sounds/Weapon_Slam_Charge', 'SFX/Player Sounds/Weapon_Slam_Fire2', 'SFX/Player Sounds/Vocalizations/Muse_Attack_Light', 'SFX/Player Sounds/Vocalizations/Muse_Attack_Pull',
         'SFX/Player Sounds/GroundSlamAlt', 'SFX/Player Sounds/PlayerOnHit2', 'SFX/Player Sounds/PlayerOnHitBeam',
@@ -37,7 +49,7 @@ efx |= {'SFX/Menu Sounds/PowerToggleNEW', 'SFX/Player Sounds/Weapon_Slam_Charge'
         'SFX/Enemy Sounds/EggPhaseIn', 'SFX/Enemy Sounds/EggPreHatchAlt', 'SFX/Enemy Sounds/EggHatchAlt', 'SFX/Enemy Sounds/EggCollect2', 'SFX/Enemy Sounds/EnemyDeathAlt',
         'SFX/Player Sounds/FocusBegin', 'SFX/Player Sounds/FocusMoveAlt', 'SFX/Player Sounds/FocusAction', 'SFX/Player Sounds/FocusUndoAlt', 'SFX/Player Sounds/CannotFocus', 'SFX/Player Sounds/FocusRecovery', 'SFX/Player Sounds/FocusExecute', 'SFX/Player Sounds/Weapon_Snipe_Fire', 'SFX/Player Sounds/Weapon_Snipe_Charge', 'SFX/Player Sounds/FocusReady'}   # Turn() (hito 5)
 # IA por datos (iadatos.cpp): los sonidos de las unidades que ya se mueven por datos, de sus armas y proyectiles (datos/hud/IA.txt, de ia.py)
-IA_TIPOS = ('Speeder', 'Popper', 'Demolisher')
+IA_TIPOS = ('Berserker', 'Speeder', 'Popper', 'Demolisher', 'Lobber', 'Zoner', 'Shielder', 'Priest', 'Flusher', 'Summoner') + (('Monster',) if mapa == 'Monster01' else ())
 try:
     ia = [l.split() for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'datos/hud/IA.txt'), encoding='utf-8')]
     uni, armas, proys, act = {}, set(), set(), None
@@ -52,6 +64,8 @@ try:
                 k, _, v = kv.partition('=')
                 if k in ('Projectile',): proys.add(v)
                 if k == 'OnDeathWeapon': armas.add(v)
+    if mapa == 'Monster01': armas |= {'MonsterBeam', 'MonsterBreath', 'MonsterStomp', 'MonsterStompTouchdown', 'MonsterSurpriseAttack'}; proys.add('MonsterBeamBlast')      # espina.cpp
+    if 'Zoner' in uni: armas |= {'ZonerFlash', 'ZonerDodge'}
     for u in uni.values(): armas |= {kv.partition('=')[2] for kv in u if kv.startswith(('OnDeathWeapon=', 'OnTouchdownWeapon=', 'CollisionWeapon='))}
     armas |= {'ClusterbombGP', 'Blink', 'Jumper', 'Hide'}            # funciones de Red que se consiguen en el mapa (poderes.cpp)
     for l in ia:
@@ -64,13 +78,40 @@ except FileNotFoundError: pass
 p, ini, L = banco('AudenFMOD_Sounds.bank')
 norma = lambda t: re.sub(r'[_ ]', '', t.lower())
 sinEfecto = []
+# algunas voces (Sybil_N, Flashback_N) no estan en VO.fsb sino en este banco
+for n in set(re.findall(r'VO/([A-Za-z0-9_]+)', gui)):
+    for x in L:
+        if x[6] == n: eventos['VO/' + n] = [n]; tareas.append((p, ini, x))
 for ev in efx:
     n = norma(ev.split('/')[-1])
     ok = [x for x in L if norma(x[6]) == n] or [x for x in L if norma(x[6]).startswith(n) and re.fullmatch(r'\d+[a-z]?|[a-z]', norma(x[6])[len(n):])]
     if ok: eventos[ev] = (['?'] if len(ok) > 1 else []) + [x[6] for x in ok]; tareas += [(p, ini, x) for x in ok]
     else: sinEfecto.append(ev)
 # combate: eventos cuyo nombre no se parece al de sus muestras; equivalencia a mano con la muestra mas parecida (APROXIMADO: sin las tablas internas de FMOD)
-ALIAS = {'SFX/Menu Sounds/PanelSlideIn': ['PanelSlide'], 'SFX/Player Sounds/Weapon_Slam_Charge': ['SlamCharge'], 'SFX/Player Sounds/Weapon_Slam_Fire2': ['SlamAttack'], 'SFX/Player Sounds/SlamHit': ['SlamAttackHit'],
+ALIAS = {'SFX/Enemy Sounds/Monster/MonsterBeamAttack': ['MonsterBeamAttack%d' % i for i in range(1, 8)], 'SFX/Enemy Sounds/Monster/MonsterFire': ['MonsterBeamAttack_*'], 'SFX/Enemy Sounds/Monster/MonsterFireDetonate': ['MonsterBeamDetonation_*'],
+         'Music/Stingers/Stinger_Monster': ['MonsterStinger*'],
+         'SFX/Enemy Sounds/Flusher/FlusherFire': ['FlusherAttack*'],
+         'SFX/Enemy Sounds/Flusher/FlusherPetFire': ['FlusherAttack*'],
+         'SFX/Enemy Sounds/Monster/MonsterRoarDistant': ['MonsterDistantRoar_*'],
+         'SFX/Enemy Sounds/Monster/MonsterRoar': ['MonsterNearRoar*'],
+         'SFX/Enemy Sounds/Suppressor/SuppressorOnHit': ['SupressorOnHit*'],
+         'SFX/Enemy Sounds/Suppressor/SuppressorOnSpawn': ['SupressorSpawn*'],
+         'SFX/Enemy Sounds/Suppressor/SuppressorSight': ['SupressorSight*'],
+         'SFX/Enemy Sounds/Suppressor/SupressorFootsteps': ['SupressorFootstep*'],
+         'SFX/Enemy Sounds/EnemyPhaseInLarge': ['EnemyPhaseIn'],
+         'SFX/Enemy Sounds/EnemyOnHit2': ['EnemyOnHit_*'],
+         'SFX/Enemy Sounds/Priest/PriestAmbience': ['PriestAmbient_LP'],
+         'SFX/Enemy Sounds/Demolisher/DemolisherAmbience': ['DemolisherAmbient_LP'],
+         'SFX/Enemy Sounds/Lobber/LobberFire': ['LobberProjectileLaunch'], 'SFX/Enemy Sounds/Lobber/LobberDetonate': ['LobberProjectileDetonate'], 'SFX/Enemy Sounds/EnemyDeathAlt': ['EnemyDeath'],
+         'SFX/Enemy Sounds/Zoner/ZonerFire': ['ZonerAttack_A', 'ZonerAttack_B', 'ZonerAttack_C'], 'SFX/Enemy Sounds/Zoner/ZonerFlashBang': ['ZonerCameraFlash'],
+         'SFX/World Sounds/SandboxDoorUse': ['SandBoxDoorOpen_'], 'SFX/World Sounds/BackdoorAmbience': ['SandboxAmbience'], 'SFX/Enemy Sounds/EnergyShieldOnHit': ['EnergyShieldBreak_%s' % i for i in 'ABCD'],
+         'SFX/Enemy Sounds/Sybil/SybilFire': ['SybilAttack'], 'SFX/Enemy Sounds/Sybil/Sybil_Emote_Attack_Light': ['Sybil_Attack_Light_%d' % i for i in range(1, 8)],
+         'SFX/Enemy Sounds/Sybil/Sybil_Emote_Attack_Heavy': ['Sybil_Attack_Heavy_%d' % i for i in range(1, 11)],
+         'SFX/Player Sounds/Weapon_Heal_Charge': ['HealCharge'], 'SFX/Enemy Sounds/Priest/PriestHealingLoop': ['PriestHealing_LP'],
+         'SFX/Player Sounds/CombatModeInitiatedAlt': ['CombatModeInitiated'], 'UI/ElbowPing2D': ['ElbowPing'], 'SFX/World Sounds/BirdFlutter': ['BirdFlap1', 'BirdFlap2', 'BirdFlap3'],
+         'SFX/Motorcycle Sounds/MotorcycleAccelerate2': ['MotorcycleAccelerate'], 'SFX/Motorcycle Sounds/MotorcycleEnd3': ['MotorcycleEnd'], 'SFX/Motorcycle Sounds/MotorcycleSpeedBurst2': ['MotorcycleRevUp'],
+         'SFX/Motorcycle Sounds/MotorcycleArrival2': ['MotorcycleRevDown'], 'SFX/World Sounds/WindBlowing': ['Wind_BlowingLoop1'],
+         'SFX/Menu Sounds/PanelSlideIn': ['PanelSlide'], 'SFX/Player Sounds/Weapon_Slam_Charge': ['SlamCharge'], 'SFX/Player Sounds/Weapon_Slam_Fire2': ['SlamAttack'], 'SFX/Player Sounds/SlamHit': ['SlamAttackHit'],
          'SFX/Player Sounds/PlayerOnHit2': ['PlayerOnHit_A', 'PlayerOnHit_B', 'PlayerOnHit_C', 'PlayerOnHit_D', 'PlayerOnHit_E'],
          'SFX/Enemy Sounds/Suppressor/SuppressorAttackLoop': ['SuppressorAttack_LP'], 'SFX/Enemy Sounds/Suppressor/SuppressorDeath': ['EnemyDeathExplo_A', 'EnemyDeathExplo_B', 'EnemyDeathExplo_C'],
          'SFX/Enemy Sounds/EggHatchAlt': ['EggHatch', 'EggHatch2'], 'SFX/Enemy Sounds/EggPreHatchAlt': ['EggPreHatch'], 'SFX/Enemy Sounds/EggPhaseIn': ['EggSpawn_A', 'EggSpawn_B', 'EggSpawn_C'],
@@ -87,7 +128,7 @@ ALIAS = {'SFX/Menu Sounds/PanelSlideIn': ['PanelSlide'], 'SFX/Player Sounds/Weap
          'SFX/Player Sounds/FocusMoveAlt': ['FocusMove'], 'SFX/Player Sounds/FocusUndoAlt': ['FocusUndo'], 'SFX/Player Sounds/FocusRecovery': ['FocusRecovering'], 'SFX/Player Sounds/FocusExecute': ['FocusExecute'],
          'SFX/Player Sounds/Weapon_Snipe_Fire': ['SnipeFire', 'SnipeFire2'], 'SFX/Player Sounds/Weapon_Snipe_Charge': ['SnipeCharge'], 'SFX/Player Sounds/FocusReady': ['FocusReady']}
 for ev, ms in ALIAS.items():
-    ok = [x for x in L if x[6] in ms]
+    ok = [x for x in L if any(x[6] == m or (m[-1] == '*' and re.fullmatch(re.escape(m[:-1]) + r'[A-Z]?\d*', x[6])) for m in ms)]
     if ok: eventos[ev] = (['?'] if len(ok) > 1 else []) + [x[6] for x in ok]; tareas += [(p, ini, x) for x in ok]; sinEfecto = [e for e in sinEfecto if e != ev]
 p, ini, L = banco('VO.fsb')
 # las voces de combate comunes a todos los mapas (vida baja, barra vacia, rachas...) que nombran los guiones generales y los del mapa

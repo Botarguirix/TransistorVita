@@ -1,0 +1,4 @@
+# primera visita: dos Zoner en la calle y la entrada a la playa (Sandbox01); hasta volver de ella, la plaza esta cerrada
+usa 40193
+pelea EnemyB
+usa 40107

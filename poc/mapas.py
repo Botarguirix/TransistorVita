@@ -44,7 +44,7 @@ def xml(p):
 OBS, ANI = {}, {}
 for p in glob.glob(C + '/Game/Obstacles/*.xml'):
     for x in xml(p):
-        if x.get('Name'): OBS[x.get('Name')] = x
+        if x.get('Name'): OBS[x.get('Name')] = x; OBS.setdefault(x.get('Name').lower(), x)
 for p in glob.glob(C + '/Game/Animations/*.xml'):
     for x in xml(p):
         if x.get('Name') and x.get('FilePath'): ANI[x.get('Name').lower()] = x
@@ -52,6 +52,7 @@ CACHE = {}
 def datos(n):
     if n in CACHE: return CACHE[n]
     x = OBS.get(n)
+    if x is None: x = OBS.get(n.lower())
     if x is None: return None
     r = dict(datos(x.get('InheritFrom')) or {}) if x.get('InheritFrom') else {}
     r.update({k: v for k, v in x.attrib.items()})
@@ -69,8 +70,10 @@ def grafico(g):
     f = limpia(a.get('FilePath'))
     return REC.get(f) or REC.get(f + '0001') or REC.get(f + '0000')
 
+# Solo choca la capa GROUND: TERRAIN y FLYING son adorno (el telon de Stage01 cuelga sobre la alfombra). APROXIMADO; medido en los 31 mapas, sin fugas
+ALTO_PASO = 200     # APROXIMADO: lo que flota mas alto que Red (fachadas, copas) no corta el paso; en Stage01 una pieza a 1129 cerraba la escalera 13672
 CAPAS = ['BACKGROUND','BACKGROUND_HIGH','SUBTERRAIN','TERRAIN','DECAL','DECAL_HIGH','GROUND','FLYING','OVERLAY','SUBTITLES','CUSTOM']
-for m in ['Fairview01', 'Welcome01', 'Monster01', 'Canals01']:
+for m in sys.argv[3:] or ['Welcome01']:
     things = json.load(open(f'{C}/Maps/{m}.thing_text', encoding='utf-8-sig'))
     mt = json.load(open(f'{C}/Maps/{m}.map_text', encoding='utf-8-sig'))
     terr = {l['Name']: i for i, l in enumerate(mt['TerrainLayerData'])}
@@ -92,7 +95,7 @@ for m in ['Fairview01', 'Welcome01', 'Monster01', 'Canals01']:
                 if t['FlipVertical']: py = -py
                 P.append((x + (px*c - py*s)*e, y + (px*s + py*c)*e))
             if t['FlipHorizontal'] != t['FlipVertical']: P.reverse()
-        if P and d.get('StopsUnits') == 'true' and t['Collision'] and not t['IgnoreGridManager'] and t['ParallaxAmount'] == 1.0: pol.append(P); polId.append(t['Id'] | (0 if act else 0x80000000))
+        if P and d.get('StopsUnits') == 'true' and t['Collision'] and not t['IgnoreGridManager'] and t['ParallaxAmount'] == 1.0 and t['OffsetZ'] <= ALTO_PASO and t['DrawLayer'] == 'GROUND': pol.append(P); polId.append(t['Id'] | (0 if act else 0x80000000))
         if not act: continue
         g = grafico(d.get('TGraphic', ''))
         if t['Color']['A'] == 0 or d.get('TInvisible') == 'true' or d.get('Invisible') == 'true': continue

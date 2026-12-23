@@ -1,0 +1,10 @@
+# Rooftops04: ascensor, salon de la Camerata, terminal de Asher, Grant y Asher, y salida a Glider01
+pulsa ElevatorRideEnded
+espera 3
+usa 10757
+espera 24
+usa 10272
+usa 10479
+usa 10480
+usa 10010
+espera 15

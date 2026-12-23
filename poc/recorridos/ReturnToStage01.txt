@@ -1,0 +1,10 @@
+pelea EnemyA
+usa 10405
+usa 20044
+pelea EnemyC
+usa 15424
+pelea EnemyB
+usa 10412
+usa 15295
+usa 10040
+espera 10

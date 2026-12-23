@@ -202,6 +202,6 @@ static void pcCaptura() {
     static uint8_t px[960 * 544 * 4]; glReadPixels(0, 0, 960, 544, GL_RGBA, GL_UNSIGNED_BYTE, px);
     SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, 960, 544, 32, SDL_PIXELFORMAT_ABGR8888);
     for (int y = 0; y < 544; y++) memcpy((uint8_t*)s->pixels + y * s->pitch, px + (543 - y) * 960 * 4, 960 * 4);
-    char r[64]; snprintf(r, sizeof r, "capturas/p%03d.bmp", n++); SDL_SaveBMP(s, r); SDL_FreeSurface(s);
+    char r[96]; snprintf(r, sizeof r, "capturas/%s_p%03d.bmp", getenv("MAPA") ? getenv("MAPA") : "p", n++); SDL_SaveBMP(s, r); SDL_FreeSurface(s);
 }
 #endif

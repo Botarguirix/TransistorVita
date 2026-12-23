@@ -1,0 +1,6 @@
+# Rooftops01 al volver del ala este (Rooftops03): pelea grande y puerta a Rooftops04
+espera 6
+ir 40180
+pelea EnemyZ
+usa 10006
+espera 10

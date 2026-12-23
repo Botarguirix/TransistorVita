@@ -1,0 +1,11 @@
+# Rooftops01 (primera visita): torre de puertas, terminal de Asher, plaza y ascensor oeste
+espera 6
+usa 40002
+usa 50041
+usa 40064
+usa 50044
+usa 50042
+usa 20020
+usa 10013
+usa 10004
+espera 10

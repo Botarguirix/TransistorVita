@@ -56,9 +56,11 @@ static std::vector<std::string> termLineas(const Fuente& f, const std::string& s
 // ---- funciones de guion ----
 static std::string termTexto(lua_State* l, int idx, const char* k) { lua_getfield(l, idx, k); std::string v = lua_isstring(l, -1) ? lua_tostring(l, -1) : ""; bool hay = !lua_isnil(l, -1); lua_pop(l, 1); return hay ? v : std::string("\x01"); }
 static bool mejoraMenu(lua_State* l, int que); static void registraMejora(lua_State* l);      // en mejora.cpp: CardBuyScreen y HandScreen
+static std::string termEstilo = "TerminalScreen";      // OnMenuClosed se pide por el estilo de la pantalla (StyleXML)
 static int fOpenMenu(lua_State* l) { if (texto(l, "Name") != "TerminalScreen") { if (!mejoraMenu(l, 0)) pedidas["OpenMenu(otro)"]++; return 0; } traza(31, "OpenMenu TerminalScreen");
+    termEstilo = texto(l, "StyleXML"); if (termEstilo.empty()) termEstilo = "TerminalScreen";
     termReinicia(); termAbierta = true; termSale = false; termSel = 0; termAbiertas++; termCab.n.clear(); termNoticia.n.clear(); termTick = 0; return 0; }
-static int fExitMenu(lua_State* l) { if (texto(l, "Name") == "TerminalScreen") { termAbierta = false; termSale = vidHueco[0].v >= 0; } else mejoraMenu(l, 1); return 0; }
+static int fExitMenu(lua_State* l) { if (texto(l, "Name") == "TerminalScreen") { bool era = termAbierta; termAbierta = false; termSale = vidHueco[0].v >= 0; if (era) disparaArg("OnMenuClosed", termEstilo); } else mejoraMenu(l, 1); return 0; }
 static int fSetMenuOptions(lua_State* l) {
     if (texto(l, "Name") != "TerminalScreen") { mejoraMenu(l, 2); return 0; }
     if (!lua_istable(l, 1)) return 0;

@@ -1,0 +1,8 @@
+# recorrido de prueba: <orden> <Id o grupo>. pelea = acabar con el grupo; usa = ir y pulsar X; ir = llegar cerca
+pelea EnemyA
+usa 50058
+pelea EnemyB
+pelea EnemyD
+usa 40222
+pelea EnemyF
+usa 40209

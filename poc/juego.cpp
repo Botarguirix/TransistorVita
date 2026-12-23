@@ -3,11 +3,22 @@
 // y port1/Muse{Idle,Run,Stop}.vta (bik2vta al 67 %).
 // Mandos: stick izquierdo o cruceta = andar; START = menu MODS (fuente, subtitulos, vista, salir).
 #define JUEGO
+#include <queue>
 #include "escena.cpp"
 #ifdef __vita__
 #include <psp2/ctrl.h>
+#include <psp2/io/fcntl.h>
 #endif
+#include <exception>
 #include <string>
+#include <map>
+// ---- mapa en curso ---- (partida.cpp lo elige). Sus datos van en mapas/<mapa>/; los de Welcome01 pueden estar aun con sus nombres de antes
+static std::string mapaActual = "Welcome01"; static uint32_t idVehiculo = 0; static float redAng = 0;
+static std::string rutaMapa(const char* f, const char* antes) {
+    std::string r = DIR "mapas/" + mapaActual + "/" + f; if (mapaActual != "Welcome01") return r;
+    FILE* q = fopen(r.c_str(), "rb"); if (q) { fclose(q); return r; } return std::string(DIR) + antes;
+}
+static bool esVehiculo(int c) { return c >= 0 && idVehiculo && cosas[c].id == idVehiculo; }
 
 extern "C" int video_pon(int, GLuint*, int*, int*) { return 0; }     // escena.cpp lo pide; aqui no hay videos de prueba
 
@@ -33,7 +44,7 @@ static int lz4(const uint8_t* s, int n, uint8_t* o, int cap) {
 }
 
 // ---- animaciones de Red (MuseAnimations.xml) ----
-struct Anim { const char* nom; int dirs, imgs; float fps; bool bucle; uint32_t w, h, n; std::vector<uint32_t> pos; std::vector<uint8_t> datos; const char* dir = "port1"; };
+struct Anim { const char* nom; int dirs, imgs; float fps; bool bucle; uint32_t w, h, n; std::vector<uint32_t> pos; std::vector<uint8_t> datos; const char* dir = "port1"; bool disco = false; int fd = -1; };      // disco: cada imagen se lee de la tarjeta al dibujarla
 static std::vector<Anim> anims = {{"MuseIdle", 32, 60, 30, true}, {"MuseRun", 64, 38, 60, true}, {"MuseStop", 32, 15, 30, false}, {"MuseFidget", 16, 60, 30, false}};
 enum { IDLE, RUN, STOP, FIDGET, ESPECIAL };
 // animaciones de guion (anims.py): imagen y duracion en 1/60 s de cada paso, bucle y la que sigue (ChainTo)
@@ -45,17 +56,26 @@ static bool cargaAnim(Anim& a) {
     char r[128]; snprintf(r, sizeof r, DIR "%s/%s.vta", a.dir, a.nom); FILE* f = fopen(r, "rb"); if (!f) { nota("no esta %s\n", r); return false; }
     uint32_t c[4]; if (fread(c, 4, 4, f) != 4 || c[0] != 0x31415456) { fclose(f); return false; }
     a.w = c[1]; a.h = c[2]; a.n = c[3]; a.pos.resize(a.n + 1); if (fread(a.pos.data(), 4, a.n + 1, f) != a.n + 1) { fclose(f); return false; }
+    if (a.disco) {      // en memoria solo el indice
+        fclose(f); a.fd = sceIoOpen(r, SCE_O_RDONLY, 0); if (a.fd < 0) return false; if (a.dirs == 1) a.imgs = a.n;
+        nota("%s: %ux%u, %u imagenes, desde la tarjeta\n", a.nom, a.w, a.h, a.n); return a.n >= (uint32_t)(a.dirs * a.imgs);
+    }
     a.datos.resize(a.pos[a.n] - a.pos[0]); size_t k = fread(a.datos.data(), 1, a.datos.size(), f); fclose(f);
     nota("%s: %ux%u, %u imagenes (%d x %d esperadas), %.1f MB\n", a.nom, a.w, a.h, a.n, a.dirs, a.imgs, a.datos.size() / 1048576.);
     if (a.dirs == 1) a.imgs = a.n;
     return k == a.datos.size() && a.n >= (uint32_t)(a.dirs * a.imgs);
+}
+// los datos comprimidos de una imagen: en memoria o leidos ahora
+static const uint8_t* bytesDe(Anim& A, int i) {
+    if (!A.disco) return &A.datos[A.pos[i] - A.pos[0]];
+    static std::vector<uint8_t> b; int n = A.pos[i + 1] - A.pos[i]; b.assign(n, 0); sceIoPread(A.fd, b.data(), n, 16 + 4 * (A.n + 1) + (A.pos[i] - A.pos[0])); return b.data();
 }
 static GLuint texRed[3]; static int texSig, ultA = -1, ultI = -1; static uint64_t tsLz, tsGl; static std::vector<uint8_t> dxt;
 static GLuint subeImagen(int a, int i) {           // descomprime una imagen y la sube (solo si cambia)
     if (a == ultA && i == ultI) return red.tex;
     Anim& A = anims[a]; int raw = (A.w / 4) * (A.h / 4) * 16; dxt.resize(raw);
     uint64_t q0 = us(); tsLz = tsGl = 0;
-    if (lz4(&A.datos[A.pos[i] - A.pos[0]], A.pos[i + 1] - A.pos[i], dxt.data(), raw) != raw) { nota("imagen %d de %s mal\n", i, A.nom); return red.tex; }
+    if (lz4(bytesDe(A, i), A.pos[i + 1] - A.pos[i], dxt.data(), raw) != raw) { nota("imagen %d de %s mal\n", i, A.nom); return red.tex; }
     uint64_t q1 = us(); tsLz = q1 - q0;
     GLuint t = texRed[texSig]; texSig = (texSig + 1) % 3;
     glBindTexture(GL_TEXTURE_2D, t); glCompressedTexImage2D(GL_TEXTURE_2D, 0, GL_COMPRESSED_RGBA_S3TC_DXT5_EXT, A.w, A.h, 0, raw, dxt.data());
@@ -64,7 +84,7 @@ static GLuint subeImagen(int a, int i) {           // descomprime una imagen y l
 static GLuint texFija;
 static GLuint copiaImagen() {                       // la imagen que lleva Red ahora, en una textura que no se reutiliza (la Red que se queda al planear)
     if (ultA < 0) return red.tex; Anim& A = anims[ultA]; int raw = (A.w / 4) * (A.h / 4) * 16; dxt.resize(raw);
-    if (lz4(&A.datos[A.pos[ultI] - A.pos[0]], A.pos[ultI + 1] - A.pos[ultI], dxt.data(), raw) != raw) return red.tex;
+    if (lz4(bytesDe(A, ultI), A.pos[ultI + 1] - A.pos[ultI], dxt.data(), raw) != raw) return red.tex;
     if (!texFija) { glGenTextures(1, &texFija); glBindTexture(GL_TEXTURE_2D, texFija); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR); }
     glBindTexture(GL_TEXTURE_2D, texFija); glCompressedTexImage2D(GL_TEXTURE_2D, 0, GL_COMPRESSED_RGBA_S3TC_DXT5_EXT, A.w, A.h, 0, raw, dxt.data()); return texFija;
 }
@@ -98,7 +118,9 @@ static void pilotoHacia(V2 p, V2 meta, float dt, float& sx, float& sy) {
 #include "mejora.cpp"
 #include "mundo.cpp"
 #include "mods.cpp"
+#include "escenario.cpp"
 #include "partida.cpp"
+#include "recorrido.cpp"
 static int numDir(float a, int dirs) {             // con el angulo isometrico inverso
     // imagen 0 = hacia la derecha y en sentido antihorario (comprobado sacando las imagenes de MuseRun.bik)
     float iso = angulo(atan2f(sinf(a) * COS_ISO, cosf(a) * SIN_ISO)), paso = 6.2831853f / dirs;
@@ -111,29 +133,34 @@ static int numDir(float a, int dirs) {             // con el angulo isometrico i
 #ifdef __vita__
 __attribute__((used, section(".text.rellenoVelf"))) static const unsigned char rellenoVelf[8192] = {1};
 #endif
+static void abortoAviso() { nota("ABORTO: excepcion sin capturar; monton usado %.1f de 112 MB\n", mallinfo().uordblks / 1048576.); notaVuelca(); abort(); }      // casi siempre, memoria agotada
 int main() {
+    std::set_terminate(abortoAviso);
     nota("--- prueba nueva --- (juego: hito 4, combate)\n");
     vglSetupRenderTargetScenesNum(1, 4);
     vglInitExtended(0, 960, 544, 16 * 1024 * 1024, SCE_GXM_MULTISAMPLE_NONE); vglWaitVblankStart(GL_TRUE);
     scePowerSetArmClockFrequency(444); scePowerSetBusClockFrequency(222); scePowerSetGpuClockFrequency(222); scePowerSetGpuXbarClockFrequency(166);
-    pS = programa(vsS, fsS); pB = programa(vsB, fsB); uD = glGetUniformLocation(pB, "uD"); uU = glGetUniformLocation(pB, "uU"); pC = programa(vsC, fsC); pT = programa(vsC, fsT);
+    pS = programa(vsS, fsS); pB = programa(vsB, fsB); uD = glGetUniformLocation(pB, "uD"); uU = glGetUniformLocation(pB, "uU"); pC = programa(vsC, fsC); pT = programa(vsC, fsT); nota("programas hechos\n");
     static const float q[20] = {-1, 1, 0, 0, 1, 1, 1, 0, 1, 1, -1, -1, 0, 0, 0, 1, -1, 0, 1, 0};
     glGenBuffers(1, &bufV); glGenBuffers(1, &bufI); glGenBuffers(1, &bufP); glGenBuffers(1, &bufF); glBindBuffer(GL_ARRAY_BUFFER, bufF); glBufferData(GL_ARRAY_BUFFER, sizeof q, q, GL_STATIC_DRAW);
     for (int i = 0; i < 3; i++) glEnableVertexAttribArray(i);
-    glDisable(GL_CULL_FACE); resolucion(960, 544); vista(1440);
+    glDisable(GL_CULL_FACE); nota("memorias hechas\n"); resolucion(960, 544); nota("resolucion hecha\n"); vista(1440);
     glGenTextures(3, texRed);
     for (GLuint t : texRed) { glBindTexture(GL_TEXTURE_2D, t); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE); }
-    mapa = new Mapa; carpetaEscena = "port2"; bool ok = carga("Welcome01") && mapa->carga(DIR "port3/Welcome01_choques2.bin");
+    nota("sombreadores listos\n"); eligeMapa(); mapa = new Mapa; std::string carp = "mapas/" + mapaActual; bool nuevoSitio = rutaMapa("escena.bin", "").find("mapas/") != std::string::npos; carpetaEscena = nuevoSitio ? carp.c_str() : "port2";
+    bool ok = carga(nuevoSitio ? "escena" : "Welcome01") && mapa->carga(rutaMapa("choques.bin", "port3/Welcome01_choques2.bin").c_str());
     anims.push_back({"MuseAttack", 32, 66, 60, false}); anims.back().dir = "port3";
     anims.push_back({"MuseBlink", 32, 130, 60, false}); anims.back().dir = "port3";        // Blink (MuseBlinkFireFast, MuseBlinkReturnToIdle)
-    for (const char* fichero : {DIR "port3/AnimsRed2.txt", DIR "port3/AnimsAtaque.txt", DIR "port3/AnimsPoderes.txt"})
-    if (FILE* fa = fopen(fichero, "r")) {      // las de guion, con su video (un solo angulo), y las de Crash() (MuseAttack, con direcciones)
+    bool conCanto = false; if (mapaActual.compare(0, 5, "Stage") == 0) if (FILE* fc = fopen(DIR "port3/MuseSinging.vta", "rb")) { fclose(fc); conCanto = true; anims.push_back({"MuseSinging", 32, 110, 60, false}); anims.back().dir = "port3"; anims.back().disco = true; }      // 16 MB: solo donde se canta, y sin cargarla (en memoria, Stage01 pasaba de los 112 MB)
+    const bool sinChaq = mapaActual == "Flashback01"; if (sinChaq) for (auto& k : {std::pair<const char*, int>{"MuseIdleNoJacket", 20}, {"MuseWalkNoJacket", 24}}) { anims.push_back({k.first, 32, k.second, 30, true}); anims.back().dir = "port3"; }
+    for (const char* fichero : {DIR "port3/AnimsRed2.txt", DIR "port3/AnimsAtaque.txt", DIR "port3/AnimsPoderes.txt", DIR "port3/AnimsCanto.txt", DIR "port3/AnimsSinChaqueta.txt", DIR "port3/AnimsEspina.txt"})
+    if ((!conCanto && strstr(fichero, "AnimsCanto")) || (!sinChaq && strstr(fichero, "SinChaqueta")) || (mapaActual != "Monster01" && strstr(fichero, "Espina"))) continue; else if (FILE* fa = fopen(fichero, "r")) {      // las de guion, con su video (un solo angulo), y las de Crash() (MuseAttack, con direcciones)
         char nom[64], vid[64], cad[64]; int bu, bl, n;
         while (fscanf(fa, "%63s %63s %d %d %63s %d", nom, vid, &bu, &bl, cad, &n) == 6) {
             AnimG a; a.nom = nom; a.cadena = cad; a.bucle = bu; a.bloquea = bl; a.pasos.resize(n); for (auto& s : a.pasos) if (fscanf(fa, "%d %d", &s.first, &s.second) != 2) break;
             a.vta = -1; for (size_t k = 0; k < anims.size(); k++) if (vid == std::string(anims[k].nom)) a.vta = k;
-            if (a.vta < 0) { anims.push_back({strdup(vid), 1, 1, 60, false}); anims.back().dir = "port3"; a.vta = anims.size() - 1; }
+            if (a.vta < 0) { anims.push_back({strdup(vid), 1, 1, 60, false}); anims.back().dir = "port3"; anims.back().disco = mapaActual != "Welcome01" && !sinChaq; a.vta = anims.size() - 1; }
             animsG.push_back(a);
         }
         fclose(fa);
@@ -143,9 +170,10 @@ int main() {
     if (!ok) { nota("faltan datos\n"); sceKernelExitProcess(0); }
     memoria("con todo");
 
-    V2 p{23337.7f, 15255.0f}; int n0; V2 e0 = empuje(p, &n0);
-    sonidoInicia(); iniciaUI(); capaUI = enviaUI; cargaFuente(fuenteChica, "RalewaySemiBold22"); cargaFuente(fuenteGrande, "RalewaySemiBold32"); modsInicia(); cargaTextos("es"); cargaFx("Welcome01l"); cargaHud(); cargaSubtitulos("es"); cargaUsables(); cargaIA();
-    G.red = &p; uint64_t tg = us(); bool okG = guionesInicia("Welcome01"); fxUnidades(); preparaIA(); preparaPoderes(); nota("guiones %s en %.1f s; Red en (%.0f, %.0f)\n", okG ? "listos" : "SIN guiones", (us() - tg) / 1e6, p.x, p.y);
+    V2 p{23337.7f, 15255.0f}; int n0; std::string vehiculo;
+    for (auto& k : cosas) if (k.tipo == 1 && k.activa && (k.nombre == "_PlayerUnit" || k.nombre.compare(0, 6, "Player") == 0)) { if (mapaActual != "Welcome01") p = {k.x, k.y}; if (k.nombre != "_PlayerUnit") { idVehiculo = k.id; vehiculo = k.nombre; } break; } V2 e0 = empuje(p, &n0);
+    sonidoInicia(); iniciaUI(); capaUI = enviaUI; cargaFuente(fuenteChica, "RalewaySemiBold22"); cargaFuente(fuenteGrande, "RalewaySemiBold32"); modsInicia(); cargaTextos("es"); cargaFx(); cargaHud(); cargaSubtitulos("es"); cargaUsables(); cargaIA();
+    G.red = &p; uint64_t tg = us(); bool okG = guionesInicia(mapaActual.c_str()); fxUnidades(); if (idVehiculo) { int t = uniTipoDe(vehiculo); if (t >= 0) fxPon(uniTipos[t].gr, -1, uniTipos[t].esc); nota("vehiculo: %s\n", vehiculo.c_str()); } preparaIA(); preparaPoderes(); nota("guiones %s en %.1f s; Red en (%.0f, %.0f)\n", okG ? "listos" : "SIN guiones", (us() - tg) / 1e6, p.x, p.y);
     nota("Red empieza en (%.1f, %.1f); toca %d obstaculos, empuje (%.1f, %.1f)\n", p.x, p.y, n0, e0.x, e0.y);
     sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG_WIDE);
     float ang = 4.712389f, cosm = ang, tA = 0; int est = IDLE; uint32_t antes = 0; bool cerca = true;
@@ -154,21 +182,22 @@ int main() {
     notaDiferida = true;
     for (;;) {
         tsIni = us();
-        SceCtrlData c; sceCtrlPeekBufferPositive(0, &c, 1); uint32_t nuevo = c.buttons & ~antes; antes = c.buttons;
+        SceCtrlData c; sceCtrlPeekBufferPositive(0, &c, 1); pruebaPaso(c); alCapturar = pruebaCaptura; uint32_t nuevo = c.buttons & ~antes; antes = c.buttons;
 #ifndef __vita__
         if (pcSalir) modsSalir = true;          // PC: ventana cerrada o fin de DURACION
 #endif
+        if (modsNueva) { modsNueva = false; borraPartida(); relanza(""); }
         if (modsSalir) { notaDiferida = false; notaVuelca(); break; }
         // menu MODS: mientras esta abierto el juego no recibe mando ni avanza el tiempo
         static float dtMods = 0; { uint64_t tm = us(); static uint64_t tmA = tm; dtMods = std::min(.1f, (tm - tmA) / 1e6f); tmA = tm; }
-        { static bool intentada = false; if (!mapaSiguiente.empty() && !intentada) { intentada = true; guardaPartida(mapaSiguiente); } }
+        { static bool intentada = false; if (!mapaSiguiente.empty() && !intentada) { intentada = true; guardaPartida(mapaSiguiente); } partidaPaso(getenv("RECORRIDO") ? 1 / 60.f : dtMods); }      // en las pruebas del PC el tiempo del juego no es el del reloj
         bool enMods = modsPaso(nuevo, dtMods); cerca = modVista == 0;
         if (enMods) { nuevo = 0; c.buttons = 0; c.lx = c.ly = c.rx = c.ry = 128; }
         uint64_t ahora = us(); float dt = std::min(1 / 30.f, (ahora - tf) / 1e6f); tf = ahora;
 #ifndef __vita__
         if (pcRapido) { dt = 1 / 60.f; for (int k = 0; k < 400 && pcSonReloj >= 0 && pcSonReloj < pcReloj - .1; k++) sceKernelDelayThread(100); } pcReloj = pcReloj + dt;          // PC: paso fijo, tan rapido como se pueda
 #endif
-        if (enMods) dt = 0;
+        if (enMods) dt = 0; else dt = simulacion(dt);
         // GamePadHandler: zona muerta 0,425 y despues siempre a toda velocidad; la cruceta tambien vale
         float sx = (c.lx - 128) / 127.5f, sy = (128 - c.ly) / 127.5f;
         if (sx * sx + sy * sy < ZONA * ZONA) {
@@ -190,7 +219,7 @@ int main() {
         if (G.mirar >= 0) { ang = cosm = G.mirar; G.mirar = -1; }
         if (ag >= 0 && animsG[ag].bloquea) sx = sy = 0; else if (ag >= 0 && (sx || sy)) ag = -1;   // DisableOwnerInput; si no, moverse la corta
         if (G.redVa) {                  // Move de guion sobre Red: anda sola, sin choques, hasta el punto
-            float dx = G.redMeta.x - p.x, dy = G.redMeta.y - p.y, dd = sqrtf(dx * dx + dy * dy), st = G.redVaVel * dt;
+            float dx = G.redMeta.x - p.x, dy = G.redMeta.y - p.y, dd = sqrtf(dx * dx + dy * dy), st = (G.redVaVel > 0 ? G.redVaVel : G.vel) * dt;      // sin Speed manda la velocidad del momento (al salir del apartamento de Elevators01 aun vale 0 cuando se pide el Move)
             if (dd <= st) { p = G.redMeta; G.redVa = false; } else { sx = dx / dd; sy = -dy / dd; p.x += dx / dd * st; p.y += dy / dd * st; }
             ag = -1;
         }
@@ -202,7 +231,7 @@ int main() {
         static int pNot10 = 0;            // 0: primero la de noticias (40281); 1: luego la del tiempo (40280), que permite la emboscada
         static bool pPruebaN = false;      // CUADRADO: prueba de la pelea final (EnemyN, el Demolisher) sin el tramo de en medio
         static bool pilotoUsado = false;      // una vez por partida: despues TRIANGULO es Spark()
-        if ((nuevo & (SCE_CTRL_TRIANGLE | SCE_CTRL_SQUARE)) && piloto < 0 && !pilotoUsado && !cartas.count("ClusterbombGP")) { pilotoUsado = true; pPruebaN = (nuevo & SCE_CTRL_SQUARE) != 0; piloto = 0; pT = pX = pLibre = 0; pVio = false; nota("piloto: empieza%s\n", pPruebaN ? " (prueba: pelea final)" : ""); nuevo &= ~(SCE_CTRL_TRIANGLE | SCE_CTRL_SQUARE); }
+        if ((nuevo & (SCE_CTRL_TRIANGLE | SCE_CTRL_SQUARE)) && piloto < 0 && !pilotoUsado && mapaActual == "Welcome01" && !cartas.count("ClusterbombGP")) { pilotoUsado = true; pPruebaN = (nuevo & SCE_CTRL_SQUARE) != 0; piloto = 0; pT = pX = pLibre = 0; pVio = false; nota("piloto: empieza%s\n", pPruebaN ? " (prueba: pelea final)" : ""); nuevo &= ~(SCE_CTRL_TRIANGLE | SCE_CTRL_SQUARE); }
         if (piloto >= 0) {
             pT += dt; bool bloq = G.sinMando || (ag >= 0 && animsG[ag].bloquea) || G.redVa; pVio |= bloq;
             if (piloto == 0) {
@@ -468,6 +497,8 @@ int main() {
                 }
             }
         }
+        recorridoPaso(p, dt, G.sinMando || (ag >= 0 && animsG[ag].bloquea) || G.redVa, nuevo, sx, sy);      // piloto de pruebas
+        { static uint32_t rA = 0; nuevo |= recMantiene & ~rA; rA = recMantiene; c.buttons |= recMantiene; } redAnim = ag >= 0 ? animsG[ag].nom : G.movido ? "MuseRun" : "MuseIdle";
         nuevo = termMando(nuevo);          // terminal abierta: sus botones (Red no hace nada)
         nuevo = mejoraMando(nuevo); if (mejoraPausa()) sx = sy = 0;      // CardBuyScreen / HandScreen: sus botones; el juego parado
         if (tQuieta > 0 && !mejoraPausa()) { tQuieta -= dt; sx = sy = 0; if (fase == F_NADA) nuevo &= ~(SCE_CTRL_CROSS | SCE_CTRL_SQUARE | SCE_CTRL_TRIANGLE | SCE_CTRL_CIRCLE); }      // Bounce(): DisableOwnerForDuration
@@ -501,7 +532,7 @@ int main() {
         }
         // ---- Spark() (TRIANGULO, ClusterbombGP) y Blink (CIRCULO), en tiempo real (poderes.cpp) ----
         auto objetivoDe = [&](V2 o, float& a, float alc, float arco) { int obj = -1; if (apuntaArma(o, a, alc, arco)) { float mejor = 1e9f;      // el fijado: el mas cercano en esa direccion
-                for (size_t c = 0; c < vivas.size(); c++) if (uniViva((int)c) || obsViva((int)c)) { float dx = cosas[c].x - o.x, dy = cosas[c].y - o.y, dd = sqrtf(dx * dx + dy * dy);
+                for (size_t c = 0; c < vivas.size(); c++) if (blanco((int)c) || obsViva((int)c)) { V2 z = dondeDa((int)c); float dx = z.x - o.x, dy = z.y - o.y, dd = sqrtf(dx * dx + dy * dy);
                     if (dd < alc + 50 && fabsf(angulo(atan2f(-dy, dx)) - a) < .02f && dd < mejor) { mejor = dd; obj = (int)c; } } }
             return obj; };
         auto objetivoSpark = [&](V2 o, float& a) { return objetivoDe(o, a, pSpark.alcanceFijar, pSpark.arcoFijar); };
@@ -536,11 +567,13 @@ int main() {
         float angAt = -1; int armaAt = 0;
         if (fase == F_EJECUTA) { angAt = turnoPasoEj(p, dt, G.vel, sx, sy, armaAt); if (angAt >= 0) sx = sy = 0; }
         if (ag >= 0 && animsG[ag].bloquea) sx = sy = 0;
+        if (G.conEje) { float k = sx * cosf(G.eje) + sy * sinf(G.eje); if (fabsf(k) < .2f) k = 0; sx = cosf(G.eje) * k; sy = sinf(G.eje) * k; if (fabsf(sy) < .001f) sy = 0; }      // LockMovement
         bool anda = sx || sy;
         if ((redEmpuje.x != 0 || redEmpuje.y != 0) && fase != F_PLANEA && fase != F_EJECUTA && !G.redVa) {      // empuje de un impacto (iadatos.cpp)
             p = mueve(p, {redEmpuje.x * dt, redEmpuje.y * dt}); float k = expf(-redAgarre * dt); redEmpuje.x *= k; redEmpuje.y *= k;
             if (redEmpuje.x * redEmpuje.x + redEmpuje.y * redEmpuje.y < 100) redEmpuje = {0, 0}; }
         { V2 p0 = p;
+          if (idVehiculo) { p = vehiculoPaso(p, dt, anda || (c.buttons & (SCE_CTRL_CROSS | SCE_CTRL_SQUARE | SCE_CTRL_TRIANGLE | SCE_CTRL_CIRCLE | SCE_CTRL_RTRIGGER))); anda = false; }
           if (anda) { ang = angulo(atan2f(sy, sx)); float v = G.vel * redLento * dt; if (fase == F_PLANEA) v = std::min(v, turnoLimite()); if (!G.redVa && fase != F_EJECUTA && v > 0) p = mueve(p, {cosf(ang) * v, -sinf(ang) * v}); }
           if (fase == F_PLANEA) turnoAnda(p0, p);
           G.movido = (p.x != p0.x || p.y != p0.y) && !G.redVa; }
@@ -579,9 +612,11 @@ int main() {
                 if (++paso >= animsG[ag].pasos.size()) { paso = 0; if (!animsG[ag].bucle) { bool fue = crash == 2 && ag == aFuego; ag = fue ? aVuelta : buscaAnimG(animsG[ag].cadena); if (fue) crash = 0; est = IDLE; tA = 0; } }
             }
         }
-        int ea = ag >= 0 ? animsG[ag].vta : est; Anim& B = anims[ea];
+        // otro aspecto puesto por el guion (MoveGraphic, Graphic): el reposo y el andar salen de su animacion, sin frenada ni espera
+        int agE = -1, imgE = 0; if (ag < 0) { agE = buscaAnimG(est == RUN ? G.grafMove : G.grafIdle); if (agE >= 0) { int tot = 0; for (auto& s : animsG[agE].pasos) tot += s.second; int t60 = tot ? (int)(tA * 60) % tot : 0; for (auto& s : animsG[agE].pasos) { imgE = s.first; if ((t60 -= s.second) < 0) break; } } }
+        int ea = ag >= 0 ? animsG[ag].vta : agE >= 0 ? animsG[agE].vta : est; Anim& B = anims[ea];
         { uint64_t a0 = us(); tsRed = a0; }
-        red.tex = ag >= 0 ? subeImagen(ea, (B.dirs > 1 ? numDir(cosm, B.dirs) * B.imgs : 0) + animsG[ag].pasos[paso].first) : subeImagen(est, numDir(cosm, B.dirs) * B.imgs + img);
+        red.tex = ag >= 0 ? subeImagen(ea, (B.dirs > 1 ? numDir(cosm, B.dirs) * B.imgs : 0) + animsG[ag].pasos[paso].first) : subeImagen(ea, (B.dirs > 1 ? numDir(cosm, B.dirs) * B.imgs : 0) + (agE >= 0 ? imgE : img));
         red.on = true; red.x = p.x; red.y = p.y; red.alto = p.y + 4; red.w = B.w / ESCALA_VTA; red.h = B.h / ESCALA_VTA; red.oy = -100;
         Ob o; memset(&o, 0, sizeof o); o.x = p.x; o.y = p.y; o.par = 1; o.mat[0] = o.mat[1] = o.mat[2] = .5f; for (auto& k : o.col) k = 1;
         for (int k = 0; k < 4; k++) red.c[k] = ilumina(o, (k & 1 ? .5f : -.5f) * red.w, red.oy + (k & 2 ? .5f : -.5f) * red.h);
@@ -591,14 +626,25 @@ int main() {
             if (!anda) { nota("%s", diario.c_str()); diario.clear(); traza = 0; }
         }
         { static bool movia; bool mueve = (c.lx - 128) * (c.lx - 128) + (c.ly - 128) * (c.ly - 128) > 54 * 54; G.entrada = (nuevo & ~(SCE_CTRL_TRIANGLE | SCE_CTRL_SELECT)) || (mueve && !movia); movia = mueve; }
-        G.usar = nuevo & SCE_CTRL_CROSS; G.planea = fase == F_PLANEA; uint64_t tg2 = us(); uint64_t tsSube = tg2 - tsRed; float dtJ = mejoraPausa() ? 0 : dt; if (okG) guionesPaso(dtJ); mundoPaso(dtJ); { float dm = turnoDtMundo(dtJ); combatePaso(dm, fase == F_PLANEA ? redFija : p); poderesPaso(dm); fxPaso(dm); } turnoPaso(dtJ); tGui += us() - tg2; tsLog = us() - tg2; uint64_t tsUI0 = us();
+        G.usar = nuevo & SCE_CTRL_CROSS; G.planea = fase == F_PLANEA; uint64_t tg2 = us(); uint64_t tsSube = tg2 - tsRed; float dtJ = mejoraPausa() ? 0 : dt; if (okG) guionesPaso(dtJ); mundoPaso(dtJ); escenarioPaso(dtJ); if (idVehiculo) armasSi = false; controlesPaso(nuevo, c.buttons, sx || sy); { float dm = turnoDtMundo(dtJ); combatePaso(dm, fase == F_PLANEA ? redFija : p); poderesPaso(dm); fxPaso(dm); } turnoPaso(dtJ); tGui += us() - tg2; tsLog = us() - tg2; uint64_t tsUI0 = us();
         for (auto& k : red.c) k = (k & 0xffffff) | (uint32_t)((k >> 24) * G.redOpac) << 24;
+        if (G.redTinte[0] != 1 || G.redTinte[1] != 1 || G.redTinte[2] != 1) for (auto& k : red.c) k = (k & 0xff000000) | (uint32_t)((k & 255) * G.redTinte[0]) | (uint32_t)(((k >> 8) & 255) * G.redTinte[1]) << 8 | (uint32_t)(((k >> 16) & 255) * G.redTinte[2]) << 16;
         if (redGolpe > 0) for (auto& k : red.c) k = (k & 0xff0000ff) | 0x0000ff | ((uint32_t)(((k >> 8) & 255) * .4f) << 8) | ((uint32_t)(((k >> 16) & 255) * .4f) << 16);
         if (redOculta > 0) for (auto& k : red.c) k = (k & 0xffffff) | (uint32_t)((k >> 24) * (1 - maskOpac)) << 24;      // Mask(): STEALTH Modifier
-        red.on = G.redOpac > 0;
+        red.on = G.redOpac > 0 && !idVehiculo; red.x += redTemblor.x; red.y += redTemblor.y; redAng = ang;
         if (fase == F_PLANEA) for (auto& k : fantasma.c) k = (k & 0xffffff) | (uint32_t)(255 * .4f) << 24;      // FocusOpacity 0,4: la Red que se queda; la que se mueve, entera
-        vista((cerca ? 1440 : 1920) / G.zoom);
-        static V2 cam = p; V2 meta = G.camFija ? G.cam : p; float kc = G.camFija ? std::min(1.f, dt * 3) : 1; cam.x += (meta.x - cam.x) * kc; cam.y += (meta.y - cam.y) * kc; V2 camQ = cam; { V2 s = sacudePaso(dt); cam.x += s.x; cam.y += s.y; }
+        // vista cercana (1440) pensada para la pantalla de la Vita; con la camara clavada por un guion y Red con el mando se abre a la del original (1920) para que quepa la zona entera (ascensor de Elevators01)
+        static float abre = 0; { float q = G.camFija && !G.sinMando ? 1.f : 0.f; abre += std::max(-dt, std::min(dt, q - abre)); }
+        vista((cerca ? 1440 + 480 * abre * abre * (3 - 2 * abre) : 1920) / G.zoom);
+        static V2 cam = p, camDe = p; static int ordenV = 0; static bool viaja = false;
+        if (ordenV != G.camOrden) { ordenV = G.camOrden; camDe = cam; viaja = G.camDur > 0 || G.camVel > 0; if (!viaja) cam = camDe; }
+        V2 obj = p; if (G.camFija) { obj = {0, 0}; for (int c : G.camObj) { V2 q = c < 0 ? p : lugar(c); obj.x += q.x / G.camObj.size(); obj.y += q.y / G.camObj.size(); } } obj.y += G.camFija ? G.camOY : 0; G.cam = obj;
+        V2 meta = camaraTope(camaraCarril(obj), dt);
+        { static V2 pA = p; if (viaja && G.camVel > 0) { G.camVel += G.camAcel * dt; if (!G.camFija && hypotf(p.x - pA.x, p.y - pA.y) < 100) { cam.x += p.x - pA.x; cam.y += p.y - pA.y; } } pA = p; }      // hacia Red: va con ella y ademas se acerca a esa velocidad (APROXIMADO), para no perderla
+        if (viaja && G.camVel > 0) { float dx = meta.x - cam.x, dy = meta.y - cam.y, d = hypotf(dx, dy), q = G.camVel * dt; if (d <= q) { cam = meta; viaja = false; } else { cam.x += dx / d * q; cam.y += dy / d * q; } }
+        else if (viaja) { float k = std::min(1.f, float(relojG - G.camT) / G.camDur); if (k >= 1) viaja = false; k = k * k * (3 - 2 * k); cam = {camDe.x + (meta.x - camDe.x) * k, camDe.y + (meta.y - camDe.y) * k}; }      // arranque y frenada suaves: APROXIMADO
+        else cam = meta;
+        V2 camQ = cam; { V2 s = sacudePaso(dt); cam.x += s.x; cam.y += s.y; }
         flyPaso(dt, cam.x, cam.y, VW, VH); flyDibuja(cam.x, cam.y, 960 / VW);
         auto aPant = [&](float x, float y, float& sx, float& sy) { sx = 480 + (x - cam.x) * 960 / VW; sy = 272 + (y - cam.y) * 544 / VH; };
         fxDibuja(lugar, aPant, 960 / VW, p); combateDibuja(aPant, 960 / VW); poderesDibuja(aPant, 960 / VW); zonaDibuja(aPant, dt); turnoDibuja(aPant, 960 / VW, dt);
@@ -627,6 +673,7 @@ int main() {
         if (ms > 20 && lentosD.size() < 1500) { char b[200]; snprintf(b, sizeof b, "    lento %.1f ms: antes de Red %.1f, Red+imagen %.1f (lz4 %.1f, subir %.1f), guiones/combate/fx %.1f, preparar dibujo %.1f, dibujar %.1f; %d efectos, %d rayos\n",
             ms, (tsRed - tsIni) / 1000., tsSube / 1000., tsLz / 1000., tsGl / 1000., tsLog / 1000., tsUI / 1000., (t - tc) / 1000., (int)fxVivas.size(), (int)rayos.size()); lentosD += b; }
         if (++f % 600 == 0) {
+            nota("monton usado %.1f de 112 MB\n", mallinfo().uordblks / 1048576.);
             nota("esperas %d | f %d: Red (%.0f, %.0f) %s dir %d | %.2f ms de media, peor %.1f, %d lentos | dibuja (CPU hasta el swap) %.2f ms\n", esperas, f, p.x, p.y,
                  est == RUN ? "corre" : est == STOP ? "frena" : est == FIDGET ? "espera" : "quieta", numDir(cosm, B.dirs), suma / 594, peor, lentos, cpu / 600000.);
             if (okG) guionesInforme(); combateInforme(); nota("%s", turnoInforme().c_str()); nota("%s", hudInforme().c_str()); nota("%s", termInforme().c_str()); nota("%s", mejoraInforme().c_str()); nota("%s", mundoInforme().c_str()); if (!lentosD.empty()) { nota("%s", lentosD.c_str()); lentosD.clear(); } notaVuelca(); nota("  guiones %.2f ms por fotograma\n", tGui / 600000.); tGui = 0;

@@ -6,7 +6,9 @@
 // Las tomadas quedan como funciones guardadas. HandScreen (los puntos de acceso, CheckSocket): las cuatro ranuras y las guardadas;
 // IZQUIERDA/DERECHA eligen ranura, ARRIBA/ABAJO la guardada, X la pone en la ranura (la que estaba pasa a guardadas) si cabe en la memoria
 // (contador SUPPLY de los guiones; cada funcion gasta su Cost). CIRCULO la cierra (OnMenuClosed HandScreen).
-// Aun no estan las ranuras de mejora ni las pasivas de cada funcion.
+// Segun el nivel, la tienda ofrece cartas (STORE_DISPLAY_WEAPONS), permisos (_UPGRADES: Meta_*) o limitadores (_LIMITERS: Egg_*, Limiter_*).
+// Los permisos y limitadores comprados quedan apuntados (COMPRADO:<nombre> y lo que haga el guion con OnCardBought), pero
+// aun no estan las ranuras de mejora, las pasivas de cada funcion ni el activar limitadores.
 // Mientras uno de los dos esta abierto el juego se para (el mundo y los hilos de guion), como en el original con sus menus.
 
 static std::vector<std::string> tienda, guardadas;                     // SendCardToStore; las tomadas en CardBuyScreen
@@ -18,6 +20,12 @@ static void cargaCartas() {
     char n[96], ic[96]; while (fscanf(f, "%95s %95s", n, ic) == 2) cartaIcono[n] = ic; fclose(f);
 }
 static int mejElegir() { auto it = contadores.find("STORE_CHOICES"); return it != contadores.end() ? std::max(1, it->second) : 1; }      // SetCounter (guiones.cpp)
+static std::vector<std::string> ofertas;                                // lo que ensena la tienda abierta
+static int mejClase() { return banderas["STORE_DISPLAY_UPGRADES"] ? 1 : banderas["STORE_DISPLAY_LIMITERS"] ? 2 : 0; }
+static void miraOfertas() {
+    ofertas.clear(); int k = mejClase(); if (k == 0) { ofertas = tienda; return; }
+    for (auto& c : contadores) if (c.second > 0 && c.first.compare(0, 7, "TIENDA:") == 0) { std::string n = c.first.substr(7); if ((n.compare(0, 5, "Meta_") == 0) == (k == 1)) ofertas.push_back(n); }
+}
 static bool mejoraPausa() { return menuMejora != 0; }
 // memoria: la que hay (SUPPLY; 16 al entrar en Welcome01, PlayerProgressScripts) y la que gastan las funciones de la mano (Cost de cada arma)
 static int memoriaTotal() { auto it = contadores.find("SUPPLY"); return it != contadores.end() && it->second > 0 ? it->second : 16; }      // APROXIMADO: 16 si los guiones aun no lo han puesto
@@ -34,10 +42,13 @@ static void equipa(int r, std::string c) {          // c por valor: es un elemen
     disparaArg("OnCardPlayed", c);
 }
 
+static void mejoraCierra(bool avisa);
 static void mejoraAbre(const std::string& n) {
-    if (n == "CardBuyScreen") { menuMejora = 1; mejSel = 0; mejTomadas = 0; mejAbiertas++; mejTitulo = textoDe("CardBuyScreen_Title"); mejLista = textoDe("CardBuyScreen_CardListTitle");
-        apunta("  > mejora: CardBuyScreen con %d cartas en la tienda, se eligen %d\n", (int)tienda.size(), mejElegir()); }
+    if (n == "CardBuyScreen") { menuMejora = 1; mejSel = 0; mejTomadas = 0; mejAbiertas++; mejTitulo = textoDe("CardBuyScreen_Title"); mejLista = textoDe("CardBuyScreen_CardListTitle"); miraOfertas();
+        std::string v; for (auto& o : ofertas) v += " " + o; apunta("  > mejora: CardBuyScreen con %d %s, se eligen %d:%s\n", (int)ofertas.size(), mejClase() == 0 ? "cartas" : mejClase() == 1 ? "permisos" : "limitadores", mejElegir(), v.c_str()); }
     else if (n == "HandScreen") { menuMejora = 2; mejSel = 0; manoG = 0; manoAbiertas++; apunta("  > mejora: HandScreen (%d funciones, %d guardadas)\n", (int)cartas.size(), (int)guardadas.size()); }
+    if (n == "CardBuyScreen" || n == "HandScreen") disparaArg("OnMenuOpened", n);
+    if (n == "CardBuyScreen" && ofertas.empty()) mejoraCierra(true);       // APROXIMADO: si no queda nada que elegir, no se ensena una lista vacia
 }
 static void mejoraCierra(bool avisa) {
     if (!menuMejora) return; const char* n = menuMejora == 1 ? "CardBuyScreen" : "HandScreen"; menuMejora = 0;
@@ -69,14 +80,16 @@ static void registraMejora(lua_State* l) {
 static uint32_t mejoraMando(uint32_t nuevo) {
     if (!menuMejora) return nuevo;
     if (menuMejora == 1) {
-        if (tienda.empty()) { if (nuevo & (SCE_CTRL_CROSS | SCE_CTRL_CIRCLE)) mejoraCierra(true); return 0; }
-        if (nuevo & SCE_CTRL_UP) mejSel = (mejSel + (int)tienda.size() - 1) % (int)tienda.size();
-        if (nuevo & SCE_CTRL_DOWN) mejSel = (mejSel + 1) % (int)tienda.size();
+        if (ofertas.empty()) { mejoraCierra(true); return 0; }
+        if (nuevo & SCE_CTRL_UP) mejSel = (mejSel + (int)ofertas.size() - 1) % (int)ofertas.size();
+        if (nuevo & SCE_CTRL_DOWN) mejSel = (mejSel + 1) % (int)ofertas.size();
         if (nuevo & SCE_CTRL_CROSS) {
-            std::string c = tienda[mejSel]; tienda.erase(tienda.begin() + mejSel); guardadas.push_back(c); mejTomadas++; mejSel = 0;
+            std::string c = ofertas[mejSel]; bool carta = mejClase() == 0; mejTomadas++; mejSel = 0;
+            if (carta) { tienda.erase(std::find(tienda.begin(), tienda.end(), c)); guardadas.push_back(c); } else { contadores["TIENDA:" + c] = 0; contadores["COMPRADO:" + c]++; }
+            ofertas.erase(std::find(ofertas.begin(), ofertas.end(), c));
             sonidoToca("SFX/Menu Sounds/ImprintBIG", C_EFECTO, false); apunta("  > mejora: toma %s (%d de %d)\n", c.c_str(), mejTomadas, mejElegir());
-            disparaArg("OnCardPurchased", c);
-            if (mejTomadas >= mejElegir() || tienda.empty()) mejoraCierra(true);
+            disparaArg(carta ? "OnCardPurchased" : "OnCardBought", c);
+            if (mejTomadas >= mejElegir() || ofertas.empty()) mejoraCierra(true);
         }
     } else {
         if (nuevo & SCE_CTRL_LEFT) mejSel = (mejSel + 3) % 4;
@@ -105,13 +118,13 @@ static void mejoraDibuja(float dt) {
         escribe(fuenteGrande, termLimpia(mejTitulo), hX(420), hY(200), 0xffebffb0, eG, a);
         char paso[48]; snprintf(paso, sizeof paso, "  (%d / %d)", std::min(mejTomadas + 1, mejElegir()), mejElegir());
         escribe(fuenteChica, termLimpia(mejLista) + paso, hX(420), hY(290), 0xffe5ff66, eC, a);
-        for (size_t i = 0; i < tienda.size(); i++) {
-            float y = hY(400 + 150 * (float)i); bool sel = (int)i == mejSel;
+        int ini = std::max(0, std::min(mejSel - 2, (int)ofertas.size() - 4));      // caben cuatro; la lista corre con la elegida
+        for (int i = ini; i < (int)ofertas.size() && i < ini + 4; i++) {
+            float y = hY(400 + 130 * (float)(i - ini)); bool sel = i == mejSel;
             rectUI(hX(400), y - hY(60), hX(1520), y + hY(60), sel ? 0xffe5ff66 : 0xff4c6626, (sel ? .3f : .18f) * a);
-            mejIcono(tienda[i], hX(500) * 2, y * 2, .3f, a, false);
-            escribe(fuenteGrande, textoDe(tienda[i]), hX(620), y - fuenteGrande.inter * eG / 2, sel ? 0xffebffb0 : 0xffe5ff66, eG, a);
+            mejIcono(ofertas[i], hX(500) * 2, y * 2, .3f, a, false);
+            escribe(fuenteGrande, textoDe(ofertas[i]), hX(620), y - fuenteGrande.inter * eG / 2, sel ? 0xffebffb0 : 0xffe5ff66, eG, a);
         }
-        if (tienda.empty()) escribe(fuenteChica, "-", hX(620), hY(400), 0xffe5ff66, eC, a);
         float bx = hX(1300), by = hY(880); rectUI(bx - 9, by - 9, bx + 9, by + 9, 0xffd08a3c, a);
         escribe(fuenteChica, "X", bx - anchoTexto(fuenteChica, "X", .55f) / 2, by - fuenteChica.inter * .55f / 2, 0xffffffff, .55f, a);
     } else {

@@ -40,7 +40,7 @@ static float sMusVol = 1;                                           // SetSoundC
 enum { K_TODO, K_BATERIA, K_VOCES, K_TARAREO, K_GUITARRA, K_TECLAS, K_N };
 static float capaVol[K_N] = {1, 1, 0, 0, 1, 1}, capaMeta[K_N] = {1, 1, 0, 0, 1, 1}, capaPaso[K_N];      // capaPaso: cambio por bloque
 static int sCapaDe(const std::string& n) {
-    static const std::pair<const char*, int> c[] = {{"DRUMS", K_BATERIA}, {"VOCALS", K_VOCES}, {"HUMMING", K_TARAREO}, {"HUMMINGforMC", K_TARAREO}, {"GUITARS", K_GUITARRA}, {"KEYS", K_TECLAS}};
+    static const std::pair<const char*, int> c[] = {{"DRUMS", K_BATERIA}, {"VOCALS", K_VOCES}, {"HUMMING", K_TARAREO}, {"HUMMINGforMC", K_TARAREO}, {"GUITARS", K_GUITARRA}, {"KEYS", K_TECLAS}, {"GUITAR", K_GUITARRA}, {"VOX", K_VOCES}, {"Drums", K_BATERIA}, {"Vocals", K_VOCES}, {"Guitars", K_GUITARRA}, {"Keys", K_TECLAS}};
     for (auto& k : c) { size_t l = strlen(k.first); if (n.size() > l && n.compare(n.size() - l, l, k.first) == 0) return k.second; } return K_TODO;
 }
 static bool sAbre(Voz& v) {
@@ -116,7 +116,7 @@ static std::map<std::string, std::vector<std::string>> eventosSon;
 static std::string avisosSon;
 static void sNota(const char* m, const char* n) { if (avisosSon.size() < 2000) { avisosSon += "  sonido: "; avisosSon += m; avisosSon += " "; avisosSon += n; avisosSon += "\n"; } }
 static bool sonidoInicia() {
-    FILE* f = fopen(DIR "port3/son/Sonidos11.txt", "r"); if (!f) { nota("no esta port3/son/Sonidos11.txt\n"); return false; }
+    FILE* f = fopen(rutaMapa("sonidos.txt", "port3/son/Sonidos11.txt").c_str(), "r"); if (!f) { nota("no esta la lista de sonidos de %s\n", mapaActual.c_str()); return false; }
     char lin[512]; while (fgets(lin, sizeof lin, f)) { char* t = strtok(lin, " \r\n"); if (!t) continue; std::string ev = t; while ((t = strtok(NULL, " \r\n"))) eventosSon[ev].push_back(t); }
     fclose(f);
     if (FILE* q = fopen(DIR "port3/son/Paquete11.pak", "rb")) {

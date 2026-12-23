@@ -1,6 +1,6 @@
 # Convertidor (PC): tablas de tiempo de las animaciones especiales de Red, de MuseAnimations.xml de TU copia.
 # Uso: python anims.py <Content> <salida.txt> nombre...
-# Linea por animacion: nombre video bucle bloquea cadena n f0 d0 f1 d1 ...  (d en 1/60 s, como SlideAnimation.slideStart)
+# Linea por animacion: nombre video bucle bloquea cadena n f0 d0 f1 d1 ...  (d en 1/60 s)
 import sys, xml.etree.ElementTree as ET
 C, sal, nombres = sys.argv[1], sys.argv[2], sys.argv[3:]
 r = ET.fromstring(open(C + '/Game/Animations/MuseAnimations.xml', encoding='utf-8-sig').read())

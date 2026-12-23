@@ -39,6 +39,8 @@ static V2 empuje(V2 p, int* cuantos = nullptr) {
 static std::vector<V2> paredZona;
 static V2 empujeZona(V2 antes, V2 p) {
     const float R = 26; V2 t{0, 0}; size_t n = paredZona.size();
+    // desde fuera se puede entrar (APROXIMADO): si la pelea empieza mientras Red planea, el guion no la mete en la zona y se quedaba fuera sin poder pelear
+    { bool d = false; for (size_t i = 0, j = n - 1; i < n; j = i++) { V2 u = paredZona[i], v = paredZona[j]; if ((u.y > antes.y) != (v.y > antes.y) && antes.x < (v.x - u.x) * (antes.y - u.y) / (v.y - u.y) + u.x) d = !d; } if (!d) return t; }
     for (size_t i = 0; i < n; i++) {
         V2 a = paredZona[i], b = paredZona[(i + 1) % n]; float ex = b.x - a.x, ey = b.y - a.y, L = sqrtf(ex * ex + ey * ey); if (L < 1) continue; ex /= L; ey /= L;
         float s = (p.x - a.x) * ex + (p.y - a.y) * ey; if (s < -R || s > L + R) continue;

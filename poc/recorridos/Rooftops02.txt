@@ -1,0 +1,13 @@
+# Rooftops02: lanzaderas y tres peleas hasta el ascensor
+espera 4
+ir 40227
+pelea EnemyB
+usa 40274
+ir 40226
+pelea EnemyC
+usa 40267
+ir 40225
+pelea EnemyD
+usa 40260
+usa 10008
+espera 10

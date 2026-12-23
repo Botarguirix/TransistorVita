@@ -28,11 +28,17 @@ static void suenaEn(const char* n, float x, float y) {
 }
 static std::set<uint32_t> deHuevo;      // unidades nacidas de un huevo (IsHatchedFromEgg)
 static std::string armaUlt;             // la funcion del golpe que se esta repartiendo, con su nombre en los datos (RequiredWeapon)
+static std::set<int> intocables;       // SetInvulnerable sobre una unidad (la que acaba de invocar el Summoner)
 static bool redIntocable = false;       // SetInvulnerable sobre Red
+static void trasCura(int c, float antes, float fr);      // OnHealed (mundo.cpp)
 static void (*trasDanoF)(int c, float fr, const std::string& arma) = nullptr;      // OnDamaged (mundo.cpp)
 static bool esSuppressor(int t) { return t >= 0 && uniTipos[t].nom.compare(0, 10, "Suppressor") == 0; }
 
 static bool uniViva(int c) { return c >= 0 && c < (int)vivas.size() && vivas[c].tipo >= 0 && cosas[c].activa && vivas[c].vida > 0 && vivas[c].fin < 0; }
+static std::set<int> sinBlanco;         // vivas a las que no se apunta ni se da (la cola de la espina)
+static bool blanco(int c) { return uniViva(c) && !sinBlanco.count(c); }
+static V2 dondeDa(int c);               // el punto de la cosa mas cercano a Red (espina.cpp): su centro, menos en la cabeza de la espina, que es enorme
+static void cabezaGolpeada(int c, float antes); static void cabezaMuere(int c);
 static bool obsViva(int c) { return c >= 0 && c < (int)vivas.size() && vivas[c].obs >= 0 && cosas[c].activa && vivas[c].vida > 0; }
 // para OnDestroy de grupo: sigue "viva" (isAliveOrWaitingToDie) una unidad o un huevo activo; un obstaculo con vida, si no esta roto; el resto, si esta activo
 static bool sigueViva(int k) {
@@ -61,20 +67,21 @@ static bool hayUsable(V2 r) {
 static int fijado = -1;        // LockAttackTarget del guion: si sigue vivo, el objetivo es ese
 static bool apuntaArma(V2 p, float& ang, float alcance, float arco) {
     float dx0 = cosf(ang), dy0 = -sinf(ang), mejor = 1e9f; int k = -1;
-    if (fijado >= 0 && uniViva(fijado)) { ang = angulo(atan2f(-(cosas[fijado].y - p.y), cosas[fijado].x - p.x)); return true; }
-    for (size_t c = 0; c < vivas.size(); c++) if (uniViva((int)c) || obsViva((int)c)) {
-        float dx = cosas[c].x - p.x, dy = cosas[c].y - p.y, d = sqrtf(dx * dx + dy * dy), lado = fabsf(dx * dy0 - dy * dx0), frente = dx * dx0 + dy * dy0;
+    if (fijado >= 0 && blanco(fijado)) { V2 q = dondeDa(fijado); ang = angulo(atan2f(-(q.y - p.y), q.x - p.x)); return true; }
+    for (size_t c = 0; c < vivas.size(); c++) if (blanco((int)c) || obsViva((int)c)) {
+        V2 q = dondeDa((int)c); float dx = q.x - p.x, dy = q.y - p.y, d = sqrtf(dx * dx + dy * dy), lado = fabsf(dx * dy0 - dy * dx0), frente = dx * dx0 + dy * dy0;
         if (vivas[c].obs >= 0) d += 100;       // los enemigos primero
         if (d < alcance && (frente > 0 || d < 80) && lado < arco && d < mejor) { mejor = d; k = (int)c; }
     }
     if (k < 0) return false;
-    ang = angulo(atan2f(-(cosas[k].y - p.y), cosas[k].x - p.x)); return true;
+    { V2 q = dondeDa(k); ang = angulo(atan2f(-(q.y - p.y), q.x - p.x)); } return true;
 }
 static bool apuntaCrash(V2 p, float& ang) { return apuntaArma(p, ang, CRASH_FIJA, CRASH_ARCO); }
 static bool apuntaBreach(V2 p, float& ang, bool planeando = false) { return apuntaArma(p, ang, 600, planeando ? 220 : 100); }      // AutoLockRange 600, ArcDistance 100 (220 en Turn())
-static void disparaCrash(V2 p, float ang) { bala.o = p; bala.d = {cosf(ang), -sinf(ang)}; bala.s = 0; bala.viva = true; bala.tocados.clear(); disparaArg("OnWeaponFired", "Slam"); }
+static int tirosRed = 0;      // cuantas veces ha disparado Red (los jefes lo miran para esquivar)
+static void disparaCrash(V2 p, float ang) { tirosRed++; bala.o = p; bala.d = {cosf(ang), -sinf(ang)}; bala.s = 0; bala.viva = true; bala.tocados.clear(); disparaArg("OnWeaponFired", "Slam"); }
 static Bala breach; static int breachesG = 0;
-static void disparaBreach(V2 p, float ang) { breach.o = p; breach.d = {cosf(ang), -sinf(ang)}; breach.s = 0; breach.viva = true; breach.tocados.clear(); breachesG++; fxPonEn("SnipeImpact", p.x + breach.d.x * BREACH_CANON, p.y + breach.d.y * BREACH_CANON); disparaArg("OnWeaponFired", "Snipe");
+static void disparaBreach(V2 p, float ang) { tirosRed++; breach.o = p; breach.d = {cosf(ang), -sinf(ang)}; breach.s = 0; breach.viva = true; breach.tocados.clear(); breachesG++; fxPonEn("SnipeImpact", p.x + breach.d.x * BREACH_CANON, p.y + breach.d.y * BREACH_CANON); disparaArg("OnWeaponFired", "Snipe");
     sonidoToca("SFX/Player Sounds/Weapon_Snipe_Fire", C_EFECTO, false); }
 
 // OnDestroyAny si es la fuente; OnDestroy con Ids si es la fuente; con nombres o grupos, si no queda ninguno vivo
@@ -91,17 +98,29 @@ static void ponHuevo(int c) {           // OnDeathWeapon: el huevo sale hacia ar
     const UniTipo& u = uniTipos[vivas[c].tipo]; if (u.huevo.empty()) return;
     int h = -1; for (size_t i = 0; i < huevoTipos.size(); i++) if (huevoTipos[i].nom == u.huevo) h = (int)i; if (h < 0) return;
     int e = nuevaCosa(u.huevo, cosas[c].grupos, cosas[c].x, cosas[c].y, 2); if (e < 0) return;
-    Viva& w = vivas[e]; w.huevo = h; w.nace = huevoTipos[h].tNace; w.aire = true; w.z = 0; w.vz = 600;
+    Viva& w = vivas[e]; w.huevo = h; w.nace = huevoTipos[h].tNace; w.aire = huevoTipos[h].dist >= 0; w.z = 0; w.vz = w.aire ? 600 : 0;      // el de un jefe no salta ni se recoge
     if (!huevoTipos[h].grSale.empty()) fxPon(huevoTipos[h].grSale, e); else fxPon(huevoTipos[h].gr, e);
     suenaEn("SFX/Enemy Sounds/EggPhaseIn", cosas[c].x, cosas[c].y);
     apunta("  combate: %s deja %s (nace en %.2f s si no se recoge)\n", cosas[c].nombre.c_str(), u.huevo.c_str(), huevoTipos[h].tNace);
 }
+// un huevo del mapa que el guion saca con Activate: esta en el suelo y nace a su tiempo (0: al momento)
+static void huevoDelMapa(int c) {
+    if (c < 0 || c >= (int)vivas.size() || vivas[c].huevo >= 0) return;
+    for (size_t h = 0; h < huevoTipos.size(); h++) if (huevoTipos[h].nom == cosas[c].nombre && !huevoTipos[h].nace.empty()) {
+        Viva& w = vivas[c]; w.huevo = (int)h; w.nace = huevoTipos[h].tNace; w.aire = false; w.z = w.vz = 0; if (cosas[c].dib >= 0) oculto[cosas[c].dib] = 1; fxPon(huevoTipos[h].gr, c);
+        suenaEn("SFX/Enemy Sounds/EggPhaseIn", cosas[c].x, cosas[c].y); apunta("  combate: aparece %s (%u), nace en %.2f s\n", cosas[c].nombre.c_str(), cosas[c].id, w.nace); return; }
+}
 static void iaMuere(int c);           // iadatos.cpp
+// BombUnit: al romperse estalla medio segundo despues (Fuse) y dana a las demas unidades y a las coberturas, no a Red (AffectsEnemies false). Numeros de BombExplode (Weapons y Projectiles)
+struct Bomba { V2 p; float falta; }; static std::vector<Bomba> bombas; static int bombasG = 0;
+static const float BOMBA_MECHA = .5f, BOMBA_RADIO = 300, BOMBA_RADIOY = .75f, BOMBA_DANO = 250, BOMBA_OBS = .7f;
 static void muere(int c) {
     Viva& w = vivas[c]; w.vida = 0; w.fin = 0; w.fase = QUIETA; w.anda = false; muertesG++;      // se desvanece en fxPaso y despues deja de estar activa
-    const UniTipo& u = uniTipos[w.tipo]; if (!u.muerte.empty()) fxPonEn(u.muerte, cosas[c].x, cosas[c].y, u.esc, u.oz, UNI_DESVANECE + .2f);      // si el DeathGraphic es un bucle (Speeder: SpeederAttack), dura lo que la unidad en desvanecerse
+    const UniTipo& u = uniTipos[w.tipo]; if (esEspina(c)) cabezaMuere(c); else if (!u.muerte.empty()) fxAng = w.ang, fxPonEn(u.muerte, cosas[c].x, cosas[c].y, u.esc, u.oz, UNI_DESVANECE + .2f);      // si el DeathGraphic es un bucle (Speeder: SpeederAttack), dura lo que la unidad en desvanecerse
+    fxAng = 99;
     if (esSuppressor(w.tipo)) suenaEn("SFX/Enemy Sounds/Suppressor/SuppressorDeath", cosas[c].x, cosas[c].y);
-    apunta("  combate: muere %s (%u)\n", cosas[c].nombre.c_str(), cosas[c].id); iaMuere(c);
+    if (u.nom == "Summoner") { fxPonEn("SummonerDeath", cosas[c].x, cosas[c].y, u.esc, u.oz, 1); suenaEn("SFX/Enemy Sounds/Summoner/SummonerOnDeath", cosas[c].x, cosas[c].y); }
+    apunta("  combate: muere %s (%u)\n", cosas[c].nombre.c_str(), cosas[c].id); iaMuere(c); if (cosas[c].nombre == "BombUnit") { bombas.push_back({{cosas[c].x, cosas[c].y}, BOMBA_MECHA}); suenaEn("SFX/Player Sounds/Weapon_Bomb_Fuse", cosas[c].x, cosas[c].y); fxPonEn("LoadBombTripped", cosas[c].x, cosas[c].y, u.esc, u.oz, BOMBA_MECHA); }
     ponHuevo(c); eventosMuerte(c);      // el huevo antes: cuenta como vivo del grupo (si no, OnDestroy del grupo saltaria ya)
 }
 static void rompe(int c) {             // obstaculo con vida: se rompe y, si tiene RespawnTime, vuelve
@@ -116,17 +135,23 @@ static void rompe(int c) {             // obstaculo con vida: se rompe y, si tie
 // Mask() (poderes.cpp): mientras redOculta > 0 los enemigos no ven a Red (STEALTH); critRed: el siguiente golpe de Red es critico (GuaranteeNextProjectileCrit)
 static float redOculta = 0; static bool critRed = false; static int criticosG = 0;
 static const float CRIT_MULT = 2;      // APROXIMADO: el multiplicador del critico no esta en los datos (la mejora Hide sobre Hide le suma 1,0)
+static std::unordered_map<int, float> escudo;       // segundos que le quedan de escudo a cada unidad (rayo del Shielder)
 static void golpe(int c, float dano, bool aturde = true, const char* arma = nullptr) {
+    armaUlt = !arma ? (aturde ? "Slam" : "Snipe") : !strcmp(arma, "Spark()") ? "ClusterbombGP" : !strcmp(arma, "Bounce()") ? "Jumper" : arma; struct Quita { ~Quita() { armaUlt.clear(); } } quitaArma;
+    // intocable: no hay dano, pero el guion se entera (los de EnemyA de Goldwalk01 despiertan con el primer golpe)
+    if (intocables.count(c)) { apunta("  combate: %s es intocable\n", cosas[c].nombre.c_str());
+        for (auto& d : disp) if (d.tipo == "OnHit" && armaVale(d, armaUlt) && std::find(d.cosasDe.begin(), d.cosasDe.end(), c) != d.cosasDe.end()) lanzaD(d, cosas[c].id); return; }
+    { auto e = escudo.find(c); if (e != escudo.end() && e->second > 0) { suenaEn("SFX/Enemy Sounds/EnergyShieldOnHit", cosas[c].x, cosas[c].y); apunta("  combate: %s esta protegido\n", cosas[c].nombre.c_str()); return; } }
     if (critRed) { critRed = false; dano *= CRIT_MULT; criticosG++; sonidoToca("SFX/Player Sounds/Weapon_Hide_BackStab", C_EFECTO, false); apunta("  combate: critico (Mask()) sobre %s: %.0f\n", cosas[c].nombre.c_str(), dano); }
-    Viva& w = vivas[c]; w.vida -= dano; w.golpe = .15f; golpesG++;
+    Viva& w = vivas[c]; float antesV = w.vida; w.vida -= dano; w.golpe = .15f; golpesG++;
     suenaEn("SFX/Player Sounds/SlamHit", cosas[c].x, cosas[c].y);
     apunta("  combate: %s golpea a %s (%u): vida %.0f\n", arma ? arma : aturde ? "Crash()" : "Breach()", cosas[c].nombre.c_str(), cosas[c].id, std::max(0.f, w.vida));
-    armaUlt = !arma ? (aturde ? "Slam" : "Snipe") : !strcmp(arma, "Spark()") ? "ClusterbombGP" : !strcmp(arma, "Bounce()") ? "Jumper" : arma; struct Quita { ~Quita() { armaUlt.clear(); } } quitaArma;
     for (auto& d : disp) if (d.tipo == "OnHit" && armaVale(d, armaUlt) && std::find(d.cosasDe.begin(), d.cosasDe.end(), c) != d.cosasDe.end()) lanzaD(d, cosas[c].id);
     if (trasDanoF) { float m = w.obs >= 0 ? obsTipos[w.obs].hp : w.tipo >= 0 ? uniTipos[w.tipo].hp : 0; if (m > 0) trasDanoF(c, std::max(0.f, w.vida) / m, armaUlt); }
     if (w.obs >= 0) { const ObsT& o = obsTipos[w.obs]; if (!o.golpe.empty()) fxPonEn(o.golpe, cosas[c].x, cosas[c].y); if (w.vida <= 0) rompe(c); return; }
     if (w.vida <= 0) { muere(c); return; }
-    if (!aturde) { const UniTipo& u = uniTipos[w.tipo]; if (!u.golpe.empty()) fxPonEn(u.golpe, cosas[c].x, cosas[c].y, u.esc, u.oz); return; }
+    if (esEspina(c)) cabezaGolpeada(c, antesV);
+    if (!aturde || uniTipos[w.tipo].inmune) { const UniTipo& u = uniTipos[w.tipo]; if (!u.golpe.empty()) fxPonEn(u.golpe, cosas[c].x, cosas[c].y, u.esc, u.oz); return; }
     // SlamStunSpeed/Disarm/Rotation: aturdido 2,1 s, sin moverse, girar ni disparar, con sus efectos delante y detras; al acabar, StopAnimation los disipa
     const UniTipo& u = uniTipos[w.tipo];
     if (w.aturde <= 0) { fxPon("DebuffBack", c, u.esc, u.oz); fxPon("DebuffFront", c, u.esc, u.oz); if (!u.golpe.empty()) fxPonEn(u.golpe, cosas[c].x, cosas[c].y, u.esc, u.oz); }
@@ -140,16 +165,17 @@ static void danaRed(float d) {
     if (redVida <= 1 && antes > 0 && ultimoAliento && ultimoAliento(antes)) { redVida = 1; alientosG++; apunta("  combate: ultimo aliento (vida %.1f -> 1)\n", antes - d); }
     static float ultimo = -1; if (redGolpe <= 0 || relojG - ultimo > .3) { ultimo = relojG; sonidoToca("SFX/Player Sounds/PlayerOnHitBeam", C_EFECTO, false, .8f); }
     redGolpe = .12f;
-    if (redVida <= 0) { sobrecargas++; redVida = RED_VIDA; apunta("  combate: Red llega a 0: sobrecarga %d (vuelve con toda la vida)\n", sobrecargas); }
+    if (redVida <= 0) { sobrecargas++; redVida = RED_VIDA; apunta("  combate: Red llega a 0: sobrecarga %d (vuelve con toda la vida)\n", sobrecargas); disparaArg("OnPlayerLifeLost", ""); disparaArg("OnPlayerRevive", ""); trasCura(-1, 0, 1); }      // OnHealed: la vida vuelve entera; sin el, playerDead no se quita y el final del combate espera para siempre
     if (trasDanoF) trasDanoF(-1, redVida / RED_VIDA, "");
 }
+static void lanzaHuevos(int c);       // jefe.cpp
 static void naceDe(int e) {            // la unidad nace con los grupos del huevo, y el huevo se va
     const HuevoT& h = huevoTipos[vivas[e].huevo]; int t = uniTipoDe(h.nace);
     if (t >= 0) {
         int c = nuevaCosa(h.nace, cosas[e].grupos, cosas[e].x, cosas[e].y, 1);
         if (c >= 0) { ponUnidad(c, t); Viva& w = vivas[c]; w.iaMira = w.iaAnda = w.iaAtaca = true; w.ang = vivas[e].ang; w.aturde = 1.0f; nacidos++; deHuevo.insert(cosas[c].id);
             if (!uniTipos[t].nace.empty()) fxPon(uniTipos[t].nace, c, uniTipos[t].esc, uniTipos[t].oz);
-            apunta("  combate: del huevo nace %s (%u)\n", h.nace.c_str(), cosas[c].id); disparaSpawn(c); }
+            apunta("  combate: del huevo nace %s (%u)\n", h.nace.c_str(), cosas[c].id); disparaSpawn(c); lanzaHuevos(c); }
     }
     if (!h.fxNace.empty()) fxPonEn(h.fxNace, cosas[e].x, cosas[e].y);
     suenaEn("SFX/Enemy Sounds/EggHatchAlt", cosas[e].x, cosas[e].y);
@@ -177,7 +203,7 @@ static int fDisableAttackAI(lua_State* l) { ponIA(l, 2, false); return 0; }
 // Attack: solo cuando el destino es Red (en la intro, unos Suppressor de atrezo disparan a cosas del decorado: eso no se hace aun)
 static int fAttack(lua_State* l) {
     std::string dn = texto(l, "DestinationName"), n = texto(l, "Name"); lua_getfield(l, 1, "DestinationId"); bool otro = lua_isnumber(l, -1) && lua_tonumber(l, -1) != 1; lua_pop(l, 1);
-    if (otro || (!dn.empty() && dn != "Player") || (!n.empty() && n != "Player")) { pedidas["Attack(a otra cosa)"]++; return 0; }
+    if (otro || (!dn.empty() && dn != "Player" && dn != "NormalPlayer") || (!n.empty() && n != "Player" && n != "NormalPlayer")) { pedidas["Attack(a otra cosa)"]++; return 0; }
     std::vector<int> r; junta(l, r, "Id", "Ids", NULL, NULL); for (int c : r) if (c >= 0 && c < (int)vivas.size() && vivas[c].tipo >= 0) vivas[c].iaMira = vivas[c].iaAtaca = true;
     return 0;
 }
@@ -190,6 +216,8 @@ static int fCreateCard(lua_State*) { return 0; }
 static int fDrawCard(lua_State*) { return 0; }
 static int fPlayCard(lua_State* l) { std::string n = nombreDe(l); if (!n.empty() && cartas.insert(n).second) { apunta("  > PlayCard %s (%d funciones)\n", n.c_str(), (int)cartas.size()); disparaArg("OnCardPlayed", n); } return 0; }
 static int fGetNumActivePowers(lua_State* l) { lua_pushnumber(l, cartas.size()); return 1; }
+// funciones que hacen dano (las que en sus datos llevan proyectil con dano); si no queda ninguna, los guiones se saltan la pelea
+static int fGetNumDamagingPowers(lua_State* l) { int n = 0; for (const char* c : {"Slam", "Snipe", "ClusterbombGP", "Jumper", "Bomb", "Sidearm", "Orb", "Tracker", "Uppercut", "Heal", "Hook"}) n += (int)cartas.count(c); lua_pushnumber(l, n); return 1; }
 static int fAllowWeapon(lua_State* l) { if (nombreDe(l) == "None") { armasSi = false; apunta("  > armas apagadas\n"); } return 0; }
 static int fDisallowWeapon(lua_State* l) { if (nombreDe(l) == "None") { armasSi = true; apunta("  > armas encendidas\n"); } return 0; }
 // la mano: que funcion lleva cada ranura (X, CUADRADO, TRIANGULO, CIRCULO; controles Attack1..4). HandScreen (mejora.cpp) la cambia
@@ -200,10 +228,11 @@ static uint32_t botonDe(const std::string& c) { int i = ranuraDe(c); return i < 
 static bool puedeCrash() { return armasSi && cartas.count("Slam"); }
 static bool puedeBreach() { return armasSi && cartas.count("Snipe"); }
 static int fLockAttackTarget(lua_State* l) { std::vector<int> r; objetivos(l, r); fijado = -1; for (int k : r) if (k >= 0) fijado = k; return 0; }
+static int fApplyUpwardForce(lua_State* l); static int fApplyForce(lua_State* l);
 static void registraCombate(lua_State* l) {
     static const luaL_Reg f[] = {{"EnableTargetAI", fEnableTargetAI}, {"EnableMoveAI", fEnableMoveAI}, {"EnableAttackAI", fEnableAttackAI}, {"DisableTargetAI", fDisableTargetAI},
         {"DisableMoveAI", fDisableMoveAI}, {"DisableAttackAI", fDisableAttackAI}, {"Attack", fAttack}, {"NumAlive", fNumAlive}, {"GetHealth", fGetHealth},
-        {"CreateCard", fCreateCard}, {"DrawCard", fDrawCard}, {"PlayCard", fPlayCard}, {"GetNumActivePowers", fGetNumActivePowers}, {"AllowWeapon", fAllowWeapon}, {"LockAttackTarget", fLockAttackTarget}, {"DisallowWeapon", fDisallowWeapon}, {NULL, NULL}};
+        {"ApplyUpwardForce", fApplyUpwardForce}, {"ApplyForce", fApplyForce}, {"CreateCard", fCreateCard}, {"DrawCard", fDrawCard}, {"PlayCard", fPlayCard}, {"GetNumActivePowers", fGetNumActivePowers}, {"GetNumDamagingPowers", fGetNumDamagingPowers}, {"AllowWeapon", fAllowWeapon}, {"LockAttackTarget", fLockAttackTarget}, {"DisallowWeapon", fDisallowWeapon}, {NULL, NULL}};
     for (const luaL_Reg* q = f; q->name; q++) { lua_pushcfunction(l, q->func); lua_setglobal(l, q->name); }
 }
 
@@ -212,8 +241,30 @@ struct Rayo { V2 a, b; float k; };
 static std::vector<Rayo> rayos;
 // senuelo (FocusExecuteDecoy + stealTargeters): al ejecutar Turn, los enemigos apuntan a donde empezo Red, no a Red
 static bool hayCebo = false; static V2 cebo;
+static int fase_ejecuta = 0;      // 1 mientras se ejecuta Turn (lo pone turn.cpp)
 #include "iadatos.cpp"
+#include "jefe.cpp"
+#include "espina.cpp"
+// ApplyUpwardForce / ApplyForce sobre una unidad: salta, vuela sin chocar y al tocar el suelo dispara OnTouchdown (el Lobber que sale del agua en Canals01).
+// APROXIMADO: de fuerza a velocidad, entre 20, para que caiga en la orilla
+static std::unordered_map<int, V2> vuelos; static const float FUERZA_A_VEL = 1 / 20.f, VUELO_G = 2400;
+static int fApplyUpwardForce(lua_State* l) { std::vector<int> r; objetivos(l, r); float v = campo(l, "Speed", 0) * FUERZA_A_VEL;
+    conRetraso(l, [r, v] { for (int c : r) if (c >= 0 && uniViva(c)) { if (esEspina(c)) { colas[c].vz = v / FUERZA_A_VEL; colas[c].suelo = false; continue; } vivas[c].z = 0; vivas[c].vz = v; vuelos[c] = {0, 0}; } }); return 0; }
+static int fApplyForce(lua_State* l) { std::vector<int> r; objetivos(l, r); float v = campo(l, "Speed", 0) * FUERZA_A_VEL, a = campo(l, "Angle", 0) * 3.14159265f / 180;
+    conRetraso(l, [r, v, a] { for (int c : r) { auto it = vuelos.find(c); if (it != vuelos.end()) it->second = {cosf(a) * v, -sinf(a) * v}; } }); return 0; }
+static bool vuela(int c, float dt) {
+    auto it = vuelos.find(c); if (it == vuelos.end()) return false; Viva& w = vivas[c]; w.anda = false;
+    cosas[c].x += it->second.x * dt; cosas[c].y += it->second.y * dt; w.vz -= VUELO_G * dt; w.z += w.vz * dt; if (w.z > 0 || w.vz > 0) return true;
+    w.z = w.vz = 0; vuelos.erase(it); apunta("  combate: %s (%u) toca el suelo en (%.0f, %.0f)\n", cosas[c].nombre.c_str(), cosas[c].id, cosas[c].x, cosas[c].y);
+    for (auto& d : disp) if (d.tipo == "OnTouchdown" && std::find(d.cosasDe.begin(), d.cosasDe.end(), c) != d.cosasDe.end()) lanzaD(d, cosas[c].id);
+    return true;
+}
 static void ia(int c, float dt, V2 red) {
+    if (esEspina(c)) { espina(c, dt, red); return; }
+    if (vuela(c, dt)) return;
+    if (esSybil(vivas[c].tipo)) { for (auto& m : movs) if (m.c == c) return; sybil(c, dt, red); return; }
+    if (uniTipos[vivas[c].tipo].nom == "Summoner") return;      // no se mueve ni ataca: sus refuerzos los saca el guion (SpawnWithPresentation)
+    if (esZoner(vivas[c].tipo) && vivas[c].aturde <= 0) zoner(c, dt, red);
     if (iaUsa(c)) { bool guion = false; for (auto& m : movs) if (m.c == c) guion = true; if (!guion) iaDatos(c, dt, red); else iaEst[c].iniciado = false; return; }     // IA por datos (Speeder); quieta si un guion la esta moviendo
     Viva& w = vivas[c]; const UniTipo& u = uniTipos[w.tipo]; w.anda = false;
     if (w.aturde > 0) return;
@@ -249,7 +300,7 @@ static void ia(int c, float dt, V2 red) {
     }
 }
 static void combatePaso(float dt, V2 red) {
-    rayos.clear(); oidoRed = red; if (redGolpe > 0) redGolpe -= dt; proysPaso(dt, red);
+    rayos.clear(); oidoRed = red; espinaPaso(dt, red); if (redGolpe > 0) redGolpe -= dt; proysPaso(dt, red);
     for (size_t c = 0; c < vivas.size(); c++) {
         Viva& w = vivas[c];
         if (w.tipo >= 0 && w.aturde > 0 && (w.aturde -= dt) <= 0) { fxQuita("DebuffBack", (int)c); fxQuita("DebuffFront", (int)c); }
@@ -268,23 +319,23 @@ static void combatePaso(float dt, V2 red) {
             if (w.aire) { w.vz -= 2400 * dt; w.z += w.vz * dt; if (w.z <= 0) { w.z = 0; w.aire = false; fxQuita(h.grSale, (int)c); fxPon(h.gr, (int)c); } }
             else {
                 float dx = red.x - cosas[c].x, dy = red.y - cosas[c].y, alc = h.dist + 36 + RED_RADIO;
-                if (dx * dx + dy * dy < alc * alc) cogeHuevo((int)c, red);           // Interact AutoActivate
-                else { bool antes = w.nace >= 2; if ((w.nace -= dt) <= 0) naceDe((int)c); else if (antes && w.nace < 2) suenaEn("SFX/Enemy Sounds/EggPreHatchAlt", cosas[c].x, cosas[c].y); }
+                if (h.dist >= 0 && dx * dx + dy * dy < alc * alc) cogeHuevo((int)c, red);           // Interact AutoActivate
+                else if (!h.nace.empty()) { bool antes = w.nace >= 2; if ((w.nace -= dt) <= 0) naceDe((int)c); else if (antes && w.nace < 2) suenaEn("SFX/Enemy Sounds/EggPreHatchAlt", cosas[c].x, cosas[c].y); }
             }
         }
     }
     if (breach.viva) {             // Breach: el rayo avanza a 4000/s y golpea una vez a cada cosa que toca
         breach.s += BREACH_VEL * dt; float s = std::min(breach.s, BREACH_ALCANCE) + BREACH_CANON;
-        for (size_t c = 0; c < vivas.size(); c++) if ((uniViva((int)c) || obsViva((int)c)) && std::find(breach.tocados.begin(), breach.tocados.end(), (int)c) == breach.tocados.end()) {
-            float dx = cosas[c].x - breach.o.x, dy = cosas[c].y - breach.o.y, a = dx * breach.d.x + dy * breach.d.y, l = fabsf(dx * breach.d.y - dy * breach.d.x), R = radioDe((int)c);
+        for (size_t c = 0; c < vivas.size(); c++) if ((blanco((int)c) || obsViva((int)c)) && std::find(breach.tocados.begin(), breach.tocados.end(), (int)c) == breach.tocados.end()) {
+            V2 z = dondeDa((int)c); float dx = z.x - breach.o.x, dy = z.y - breach.o.y, a = dx * breach.d.x + dy * breach.d.y, l = fabsf(dx * breach.d.y - dy * breach.d.x), R = radioDe((int)c);
             if (a > BREACH_CANON - BREACH_X - R && a < s + BREACH_X + R && l < BREACH_Y + R) { breach.tocados.push_back((int)c); golpe((int)c, BREACH_DANO, false); }
         }
         if (breach.s >= BREACH_ALCANCE + .5f * BREACH_VEL) breach.viva = false;      // el rastro (SnipeProjectileTrailA) dura 0,5 s
     }
     if (!bala.viva) return;
     bala.s += CRASH_VEL * dt; float s = std::min(bala.s, CRASH_ALCANCE) + CRASH_CANON;
-    for (size_t c = 0; c < vivas.size(); c++) if ((uniViva((int)c) || obsViva((int)c)) && std::find(bala.tocados.begin(), bala.tocados.end(), (int)c) == bala.tocados.end()) {
-        float dx = cosas[c].x - bala.o.x, dy = cosas[c].y - bala.o.y, a = dx * bala.d.x + dy * bala.d.y, l = fabsf(dx * bala.d.y - dy * bala.d.x), R = radioDe((int)c);
+    for (size_t c = 0; c < vivas.size(); c++) if ((blanco((int)c) || obsViva((int)c)) && std::find(bala.tocados.begin(), bala.tocados.end(), (int)c) == bala.tocados.end()) {
+        V2 z = dondeDa((int)c); float dx = z.x - bala.o.x, dy = z.y - bala.o.y, a = dx * bala.d.x + dy * bala.d.y, l = fabsf(dx * bala.d.y - dy * bala.d.x), R = radioDe((int)c);
         // la forma barre desde la boca del arma hasta donde va (NumPenetrations 999: atraviesa y golpea a cada uno una vez)
         if (a > CRASH_CANON + BALA_X0 - R && a < s + BALA_X1 + R && l < BALA_Y + R) { bala.tocados.push_back((int)c); golpe((int)c, vivas[c].obs >= 0 ? CRASH_DANO * CRASH_OBSTACULOS : CRASH_DANO); }
     }
@@ -307,6 +358,7 @@ template <class S> static void combateDibuja(S aPant, float escPant) {
     for (auto& q : proysE) { auto ip = fxPorNombre.find(q.gr); if (ip == fxPorNombre.end() || fxAnims[ip->second].imgs.empty()) continue;
         const auto& im = fxAnims[ip->second].imgs[(int)(relojG * 30) % fxAnims[ip->second].imgs.size()]; float x, y; aPant(q.p.x, q.p.y, x, y);
         cuadroGiro(fxPags[im.pag], x, y - q.oz * escPant, im, q.esc * escPant, q.ang, false, false, 0x00ffffff); }
+    espinaDibuja(aPant, escPant);
     // Breach: SnipeProjectileA (particle_spiky_01, gira con el disparo, de blanco a gris, encoge en 0,5 s; luz azulada) y su rastro
     // SnipeProjectileTrailA (la misma imagen estirada 5x0,5 a lo largo, se apaga y encoge en 0,5 s)
     auto ib = fxPorNombre.find("SnipeProjectileA");

@@ -23,7 +23,7 @@ struct FuenteTtf { std::string nom, ruta; };
 static std::vector<FuenteTtf> ttfs;                 // por orden: las del VPK y luego las del jugador, cada grupo por nombre
 static Fuente origChica, origGrande;                // las originales tal como se cargaron
 static int modFuente = 0, modSubs = 1, modSubTam = 0, modVista = 0;     // modSubTam: 0 = 100 %, 1 = 125 %, 2 = 150 %; modVista: 0 cercana, 1 original
-static bool modsAbierto = false, modsSalir = false; static int modsFila = 0; static float modsA = 0;
+static bool modsAbierto = false, modsSalir = false, modsNueva = false, modsSeguro = false;      /* modsSeguro: partida nueva pedida una vez; se confirma con otra X */ static int modsFila = 0; static float modsA = 0;
 static std::string modsAviso; static float modsAvisoT = 0;
 
 static void listaTtf(const char* dir, std::vector<FuenteTtf>& v) {
@@ -122,7 +122,7 @@ static void modsInicia() {
 }
 
 // START abre o cierra; ARRIBA/ABAJO eligen, IZQUIERDA/DERECHA cambian, X en Salir sale del juego; CIRCULO tambien cierra
-enum { MF_FUENTE, MF_SUBS, MF_TAM, MF_VISTA, MF_VOLVER, MF_SALIR, MF_N };
+enum { MF_FUENTE, MF_SUBS, MF_TAM, MF_VISTA, MF_NUEVA, MF_VOLVER, MF_SALIR, MF_N };
 static bool modsPaso(uint32_t nuevo, float dt) {
     if (modsAvisoT > 0) modsAvisoT -= dt;
     if (nuevo & SCE_CTRL_START) { modsAbierto = !modsAbierto; modsFila = 0; if (!modsAbierto) modsGuarda(); }
@@ -137,7 +137,8 @@ static bool modsPaso(uint32_t nuevo, float dt) {
             else if (modsFila == MF_TAM) modSubTam = (modSubTam + d + 3) % 3;
             else if (modsFila == MF_VISTA) modVista ^= 1;
             modsAplicaResto(); }
-        if (nuevo & SCE_CTRL_CROSS) { if (modsFila == MF_VOLVER) { modsAbierto = false; modsGuarda(); } else if (modsFila == MF_SALIR) { modsGuarda(); modsSalir = true; } }
+        if (nuevo & SCE_CTRL_CROSS) { if (modsFila == MF_VOLVER) { modsAbierto = false; modsGuarda(); } else if (modsFila == MF_SALIR) { modsGuarda(); modsSalir = true; } else if (modsFila == MF_NUEVA) { if (modsSeguro) { modsGuarda(); modsNueva = true; } else modsSeguro = true; } }
+        if (modsFila != MF_NUEVA) modsSeguro = false;
     }
     modsA = std::max(0.f, std::min(1.f, modsA + (modsAbierto ? dt : -dt) * 6));
     return modsAbierto;
@@ -150,8 +151,8 @@ static void modsDibuja() {
     rectUI(x0, y0 - 60, x1, y0 - 57, 0xffe5ff66, a);            // filo del color de la interfaz del juego
     escribe(fuenteGrande, "MODS", x0 + 20, y0 - 48, 0xffebffb0, .8f, a);
     static const char* TAM[3] = {"100 %", "125 %", "150 %"};
-    std::string val[MF_N] = {modFuente ? ttfs[modFuente - 1].nom : "Original", modSubs ? "Sí" : "No", TAM[modSubTam], modVista ? "Original" : "Cercana", "", ""};
-    static const char* NOM[MF_N] = {"Fuente", "Subtítulos", "Tamaño de los subtítulos", "Vista", "Volver al juego", "Salir del juego"};
+    std::string val[MF_N] = {modFuente ? ttfs[modFuente - 1].nom : "Original", modSubs ? "Sí" : "No", TAM[modSubTam], modVista ? "Original" : "Cercana", modsSeguro ? "X: borrar la partida" : "", "", ""};
+    static const char* NOM[MF_N] = {"Fuente", "Subtítulos", "Tamaño de los subtítulos", "Vista", "Partida nueva", "Volver al juego", "Salir del juego"};
     for (int i = 0; i < MF_N; i++) {
         float y = y0 + fila * i + (i >= MF_VOLVER ? 12 : 0); bool sel = i == modsFila; uint32_t col = sel ? 0xffebffb0 : 0xffa0a0a0;
         if (sel) rectUI(x0 + 8, y - 4, x1 - 8, y + fila - 10, 0x40e5ff66, a);

@@ -87,8 +87,8 @@ static void mascaraPaso(float dt) {
 static void danaEnArea(V2 o, float radio, float radioY, float dano, int tanda, const char* arma) {
     if (radio <= 0 || dano <= 0) return;
     for (size_t c = 0; c < vivas.size(); c++) {
-        if (!uniViva((int)c) && !obsViva((int)c)) continue;
-        float dx = cosas[c].x - o.x, dy = (cosas[c].y - o.y) / std::max(radioY, .01f), r = radio + radioDe((int)c) * .5f;
+        if (!blanco((int)c) && !obsViva((int)c)) continue;
+        V2 z = dondeDa((int)c); float dx = z.x - o.x, dy = (z.y - o.y) / std::max(radioY, .01f), r = radio + radioDe((int)c) * .5f;
         if (dx * dx + dy * dy > r * r) continue;
         if (tanda > 0) { auto& v = tocadosTanda[tanda]; if (std::find(v.begin(), v.end(), (int)c) != v.end()) continue; v.push_back((int)c); }
         golpe((int)c, dano, false, arma);
@@ -128,8 +128,8 @@ static void poderesPaso(float dt) {
         if (q.hija) { q.vz -= 1024 * dt * 2; q.z = std::max(0.f, q.z + q.vz * dt); if (q.falta <= 0) { PoderProy c = q; estallaSpark(c); poderProys[i].vivo = false; } continue; }
         bool choca = q.falta <= 0;
         if (!choca) { V2 e = empuje(q.p); choca = e.x * e.x + e.y * e.y > 4; }                         // CheckObstacleImpact
-        if (!choca) for (size_t c = 0; c < vivas.size() && !choca; c++) if (uniViva((int)c) || obsViva((int)c)) {      // CheckUnitImpact
-            float dx = cosas[c].x - q.p.x, dy = cosas[c].y - q.p.y, r = radioDe((int)c); if (dx * dx + dy * dy < r * r) choca = true; }
+        if (!choca) for (size_t c = 0; c < vivas.size() && !choca; c++) if (blanco((int)c) || obsViva((int)c)) {      // CheckUnitImpact
+            V2 z = dondeDa((int)c); float dx = z.x - q.p.x, dy = z.y - q.p.y, r = radioDe((int)c); if (dx * dx + dy * dy < r * r) choca = true; }
         if (choca) { PoderProy c = q; estallaSpark(c); poderProys[i].vivo = false; }
     }
     poderProys.erase(std::remove_if(poderProys.begin(), poderProys.end(), [](const PoderProy& q) { return !q.vivo; }), poderProys.end());
@@ -147,14 +147,14 @@ static void disparaBounce(V2 p, float ang, int obj) {
 static void bouncePaso(float dt) {
     for (auto& q : bounces) { if (!q.vivo) continue;
         // APROXIMADO: con objetivo vivo, el proyectil lo persigue (asi salta de uno a otro); sin el, recto
-        if (q.obj >= 0 && (uniViva(q.obj) || obsViva(q.obj))) { float dx = cosas[q.obj].x - q.p.x, dy = cosas[q.obj].y - q.p.y, L = std::max(1.f, sqrtf(dx * dx + dy * dy)); q.d = {dx / L, dy / L}; }
+        if (q.obj >= 0 && (uniViva(q.obj) || obsViva(q.obj))) { V2 z = dondeDa(q.obj); float dx = z.x - q.p.x, dy = z.y - q.p.y, L = std::max(1.f, sqrtf(dx * dx + dy * dy)); q.d = {dx / L, dy / L}; }
         float st = q.vel * dt; q.p.x += q.d.x * st; q.p.y += q.d.y * st; q.falta -= st;
-        int toca = -1; for (size_t c = 0; c < vivas.size() && toca < 0; c++) if ((int)c != q.ultimo && (uniViva((int)c) || obsViva((int)c))) {
-            float dx = cosas[c].x - q.p.x, dy = cosas[c].y - q.p.y, r = radioDe((int)c); if (dx * dx + dy * dy < r * r) toca = (int)c; }
+        int toca = -1; for (size_t c = 0; c < vivas.size() && toca < 0; c++) if ((int)c != q.ultimo && (blanco((int)c) || obsViva((int)c))) {
+            V2 z = dondeDa((int)c); float dx = z.x - q.p.x, dy = z.y - q.p.y, r = radioDe((int)c); if (dx * dx + dy * dy < r * r) toca = (int)c; }
         if (toca >= 0) {
             golpe(toca, q.dano, false, "Bounce()"); suenaEn("SFX/Player Sounds/Weapon_Jumper_Ricco", q.p.x, q.p.y);
             int sig = -1; float mejor = bD.rSalto * bD.rSalto;          // el siguiente: la unidad viva mas cercana (no la recien tocada)
-            if (q.saltos > 0) for (size_t c = 0; c < vivas.size(); c++) if ((int)c != toca && uniViva((int)c)) { float dx = cosas[c].x - q.p.x, dy = cosas[c].y - q.p.y, d2 = dx * dx + dy * dy; if (d2 < mejor) { mejor = d2; sig = (int)c; } }
+            if (q.saltos > 0) for (size_t c = 0; c < vivas.size(); c++) if ((int)c != toca && blanco((int)c)) { float dx = cosas[c].x - q.p.x, dy = cosas[c].y - q.p.y, d2 = dx * dx + dy * dy; if (d2 < mejor) { mejor = d2; sig = (int)c; } }
             if (sig >= 0) { q.obj = sig; q.ultimo = toca; q.saltos--; q.dano *= bD.mDano; q.vel *= bD.mVel; q.esc *= bD.mEsc; q.falta = bD.rSalto + 100; rebotesG++; }
             else { q.vivo = false; if (!bD.grFuera.empty()) fxPonEn(bD.grFuera, q.p.x, q.p.y); }
         } else if (q.falta <= 0) { q.vivo = false; if (!bD.grFuera.empty()) fxPonEn(bD.grFuera, q.p.x, q.p.y); }

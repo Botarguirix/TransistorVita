@@ -1,0 +1,8 @@
+# recorrido de prueba: el cuerpo de la cantante (210028) empieza la pelea con Sybil, en cuatro partes; al final se recoge su traza y se sale por la barca (15507)
+usa 210028
+pelea Berserker
+pelea Berserker2
+pelea Berserker3
+pelea Berserker4
+usa 210028
+usa 15507

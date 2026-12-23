@@ -11,6 +11,9 @@ l $S/port1/Welcome01.lub $D/port1/Welcome01_2.lub
 l $S/port1/AnimsRed.txt $D/port3/AnimsRed2.txt
 l $S/port1/AnimsAtaque.txt $D/port3/AnimsAtaque.txt
 l $S/port1/AnimsPoderes.txt $D/port3/AnimsPoderes.txt
+l $S/port1/AnimsCanto.txt $D/port3/AnimsCanto.txt
+l $S/port1/AnimsSinChaqueta.txt $D/port3/AnimsSinChaqueta.txt
+l $S/port1/AnimsEspina.txt $D/port3/AnimsEspina.txt
 l $S/video/MuseBlink_67.vta $D/port3/MuseBlink.vta
 l $S/port1/Bloom.txt $D/port3/Bloom.txt
 l $S/port1/Fx_Welcome01l.bin $D/port3/fx/Fx_Welcome01l.bin
@@ -28,6 +31,7 @@ l $S/hud/Arenas.txt $D/port3/hud/Arenas.txt
 l $S/term/VidUI.bin $D/port3/hud/VidUI.bin
 for f in $S/son/*.ogg; do l $f $D/port3/son/$(basename $f); done
 # videos de Red al 67 %: los de andar en port1, el resto (guion y ataque) en port3
+for f in $S/video/*_50.vta; do l $f $D/port3/$(basename $f _50.vta).vta; done      # jefes
 for f in $S/video/*_67.vta; do n=$(basename $f _67.vta); case $n in MuseIdle|MuseRun|MuseStop|MuseFidget) l $f $D/port1/$n.vta;; *) l $f $D/port3/$n.vta;; esac; done
 echo "datos del PC en $D"
 # fuentes libres del VPK (menu MODS; en la consola, app0:fuentes/)

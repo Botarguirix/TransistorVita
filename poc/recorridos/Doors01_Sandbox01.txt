@@ -1,0 +1,6 @@
+# de vuelta de la playa: cuatro Zoner en la plaza, el Summoner y la salida a Canals01
+ir 50091
+pelea EnemyA
+ir 50087
+pelea EnemyC
+usa 40033

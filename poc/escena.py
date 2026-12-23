@@ -92,7 +92,7 @@ def xml(p):
     except ET.ParseError as e: print('XML no valido', os.path.basename(p), e); return []
 for p in glob.glob(C + '/Game/Obstacles/*.xml'):
     for x in xml(p):
-        if x.get('Name'): OBS[x.get('Name')] = x
+        if x.get('Name'): OBS[x.get('Name')] = x; OBS.setdefault(x.get('Name').lower(), x)      # los mapas no siempre respetan las mayusculas
 for p in glob.glob(C + '/Game/Animations/*.xml'):
     for x in xml(p):
         if x.get('Name'): ANI[x.get('Name').lower()] = x
@@ -100,6 +100,7 @@ CACHE = {}
 def datos(n):
     if n in CACHE: return CACHE[n]
     x = OBS.get(n)
+    if x is None: x = OBS.get(n.lower())
     if x is None: return None
     r = dict(datos(x.get('InheritFrom')) or {}) if x.get('InheritFrom') else {}
     r.update(x.attrib); t = x.find('Thing')
@@ -142,6 +143,7 @@ for t in things:
     g, a = grafico(d.get('TGraphic', ''))
     col = [t['Color'][k] / 255 for k in 'RGBA']
     if 'color' in d: col = [p*q for p, q in zip(col, d['color'])]
+    if a is not None: col = [p * float(a.get(k, 1)) for p, k in zip(col, ('Red', 'Green', 'Blue', 'Opacity'))]      # la animacion tiene su color y su opacidad (0 en los emisores de brillos)
     if col[3] <= 0: continue
     if g is None: sin[t['Name']] = 1; continue
     sx, sy = g[8], g[9]; w, h = g[2]*sx*e, g[3]*sy*e                 # tamano en unidades del mapa
@@ -154,7 +156,7 @@ for t in things:
     m = t['Material']; m = (m['Ambient'], m['Diffuse'], m['Directionality']) if m else MAT.get(d.get('TMaterial'), MAT['Default'])
     capa = CAPAS.index(t['DrawLayer']) if t['DrawLayer'] in CAPAS else 6
     offx, offy = float(d.get('TOffsetX', 0))*e, float(d.get('TOffsetY', 0))*e
-    if P:                      # Polygon.highestSideYValue: Y mayor entre el punto mas a la izquierda y el mas a la derecha
+    if P:                      # Y mayor entre el punto mas a la izquierda y el mas a la derecha
         iz = de = P[0]
         for p in P:
             if p[0] < iz[0]: iz = p

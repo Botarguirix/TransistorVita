@@ -1,0 +1,16 @@
+# recorrido de prueba: EnemyA y EnemyB (canal de arriba), EnemyC (plaza), la emboscada de los Lobber (se huye por la puerta 11096), el paso alto, EnemyD, el edificio, EnemyF y la salida 11260 (Elevators01)
+ir 11806
+pelea EnemyA
+ir 50052
+pelea EnemyB
+ir 12040
+pelea EnemyC
+ir 12605
+espera 9
+usa 11096
+usa 11097
+pelea EnemyD
+usa 11230
+ir 12402
+pelea EnemyF
+usa 11260

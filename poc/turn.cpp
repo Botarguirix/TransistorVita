@@ -33,9 +33,10 @@ static bool controlSi(const char* n) { return !controlNo.count(n); }
 static void cambiaFase(int f) {
     int antes = fase; fase = f; nota("  > Turn(): %s -> %s (barra %.0f)\n", NOM_FASE[antes], NOM_FASE[f], barra);
     if (f == F_PLANEA) escondePlan(true); else if (antes == F_PLANEA) escondePlan(false);
+    argAtaques = (int)std::count_if(plan.begin(), plan.end(), [](const PasoPlan& q) { return q.arma >= 0; });
     if (f == F_PLANEA) disparaTipo("OnFocusBegin");
     else if (f == F_EJECUTA) disparaTipo("OnFocusExecute");
-    else if (f == F_RECUPERA) disparaTipo("OnRecoveryBegin");
+    else if (f == F_RECUPERA) { if (antes == F_EJECUTA) disparaTipo("OnExecuteEnd"); disparaTipo("OnRecoveryBegin"); }
     else if (f == F_NADA && antes == F_RECUPERA) disparaTipo("OnFocusRecovered");
 }
 static bool pideTurn = false;                      // ToggleFocus (guion) o el ultimo aliento: lo hace el bucle del juego (necesita la posicion de Red)
@@ -113,7 +114,7 @@ static void turnoPaso(float dt) {                   // recuperar
     barra = std::min(BARRA_MAX, barra + REGEN * dt); if (barra >= BARRA_MAX) cambiaFase(F_NADA);
 }
 // lo que el mundo avanza este fotograma
-static float turnoDtMundo(float dt) { return fase == F_PLANEA ? 0 : fase == F_EJECUTA ? dt * MUNDO_EJ : dt; }
+static float turnoDtMundo(float dt) { fase_ejecuta = fase == F_EJECUTA; return fase == F_PLANEA ? 0 : fase == F_EJECUTA ? dt * MUNDO_EJ : dt; }
 // al planear (aproximado al original): el mundo un poco mas oscuro, la cuadricula de puntos (DotGridComponent, cian 41,253,207), el camino grabado
 // y la vista previa de cada ataque (Crash: su barrido corto; Breach: su linea de 800)
 static float planA = 0;           // fundido de entrada y salida del aspecto de planear
@@ -196,6 +197,7 @@ static int fSetReticleSlot(lua_State*) { return 0; }      // la reticula de apun
 static int fSetThingProperty(lua_State* l) {
     std::string n = texto(l, "Name"); std::vector<int> r; junta(l, r, "DestinationId", "DestinationIds", "DestinationName", "DestinationNames");
     if (n == "VisibleInPlanning") { lua_getfield(l, 1, "Value"); bool v = lua_toboolean(l, -1); lua_pop(l, 1); for (int c : r) if (c >= 0) { if (v) invisPlan.erase(c); else invisPlan.insert(c); } }
+    else if (n == "Graphic" && std::find_if(r.begin(), r.end(), [](int c) { return c < 0; }) != r.end()) { std::string g = texto(l, "Value"); conRetraso(l, [g] { G.grafIdle = g; }); }
     else pedidas["SetThingProperty " + n]++;
     return 0;
 }

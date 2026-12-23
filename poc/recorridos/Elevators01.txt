@@ -1,0 +1,16 @@
+usa 40874
+pelea EnemyB
+ir 40973
+pelea EnemyA
+usa 40885
+usa 41011
+pulsa ApartmentVisited
+usa 40886
+usa 40875
+ir 41001
+pelea EnemyC
+ir 40306
+pelea EnemyE
+ir 50441
+pelea EnemyD
+usa 40947

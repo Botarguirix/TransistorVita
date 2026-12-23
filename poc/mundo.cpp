@@ -10,7 +10,7 @@ static int vozGrupo = -1; static std::deque<std::string> vozCola; static int voc
 static std::string conBarra(const std::string& n) { return n.empty() || n[0] == '/' ? n : "/" + n; }
 static void despierta(const std::string& n) {          // notify(n) de Main.lua: siguen los hilos que esperan con waitUntil(n)
     lua_getglobal(L, "notify"); if (!lua_isfunction(L, -1)) { lua_pop(L, 1); return; }
-    lua_pushstring(L, n.c_str()); limiteG = us() + 50000; if (lua_pcall(L, 1, 0, 0)) { erroresG++; apunta("  ! notify %s: %.150s\n", n.c_str(), lua_tostring(L, -1)); lua_pop(L, 1); }
+    lua_pushstring(L, n.c_str()); limiteG = us() + LIMITE_G; if (lua_pcall(L, 1, 0, 0)) { erroresG++; apunta("  ! notify %s: %.150s\n", n.c_str(), lua_tostring(L, -1)); lua_pop(L, 1); }
 }
 static void vozCompleta(const std::string& n) {
     completasG++; std::string a = conBarra(n), b = a.substr(1);
@@ -89,6 +89,7 @@ static int fFireWeapon(lua_State* l) {          // solo las armas de guion que c
     if (n == "InvisibleHeal" || n == "InvisibleHealNoVfx") c = {100, 2, false};
     else if (n == "InvisibleHealSmooth") c = {300, 1, false};        // 5 % de la vida en cada paso de 1/60 s
     else if (n == "InvisibleStaminaRecover") c = {100, .5f, true};
+    else if (n == "MonsterSurpriseAttack") { std::vector<int> d; junta(l, d, "DestinationId", "DestinationIds", "DestinationName", "DestinationNames"); conRetraso(l, [d] { for (int k : d) sorpresa(lugar(k)); }); return 0; }      // la espina sale de la pared (espina.cpp)
     else { pedidas["FireWeapon " + n]++; return 0; }
     conRetraso(l, [c, n] { curas.push_back(c); curasG++; apunta("  combate: %s (vida %.0f, barra %.0f)\n", n.c_str(), redVida, barra); }); return 0;
 }
@@ -100,8 +101,8 @@ static void curasPaso(float dt) {
         if (curas[i].queda <= 0) curas.erase(curas.begin() + i); else i++;
     }
 }
-static int fSetInvulnerable(lua_State* l) { if (aRed(l)) conRetraso(l, [] { redIntocable = true; }); else pedidas["SetInvulnerable(otro)"]++; return 0; }
-static int fSetVulnerable(lua_State* l) { if (aRed(l)) conRetraso(l, [] { redIntocable = false; }); return 0; }
+static int fSetInvulnerable(lua_State* l) { if (aRed(l)) conRetraso(l, [] { redIntocable = true; }); else { std::vector<int> r; objetivos(l, r); conRetraso(l, [r] { for (int c : r) if (c >= 0) intocables.insert(c); }); } return 0; }
+static int fSetVulnerable(lua_State* l) { if (aRed(l)) conRetraso(l, [] { redIntocable = false; }); else { std::vector<int> r; objetivos(l, r); conRetraso(l, [r] { for (int c : r) intocables.erase(c); }); } return 0; }
 static int fGetHealthFraction2(lua_State* l) {
     std::vector<int> r; objetivos(l, r); int c = r.empty() ? -1 : r[0]; float v = 0;
     if (c < 0) v = redVida / RED_VIDA;
@@ -115,8 +116,8 @@ static int fGetIds(lua_State* l) {
 }
 static int fGetActiveWeaponName(lua_State* l) { int s = (int)campo(l, "Slot", 0); if (s >= 0 && s < 4 && cartas.count(mano[s])) lua_pushstring(l, mano[s].c_str()); else lua_pushnil(l); return 1; }
 static int fGetCurrentTargetId(lua_State* l) {      // el fijado por el guion; si no, la unidad viva mas cercana a menos de 600 (alcance con el que se fija Breach())
-    int k = fijado >= 0 && uniViva(fijado) ? fijado : -1; float m = 600 * 600; V2 p = *G.red;
-    if (k < 0) for (size_t c = 0; c < vivas.size(); c++) if (uniViva((int)c)) { float dx = cosas[c].x - p.x, dy = cosas[c].y - p.y; if (dx * dx + dy * dy < m) { m = dx * dx + dy * dy; k = (int)c; } }
+    int k = fijado >= 0 && blanco(fijado) ? fijado : -1; float m = 600 * 600; V2 p = *G.red;
+    if (k < 0) for (size_t c = 0; c < vivas.size(); c++) if (blanco((int)c)) { V2 z = dondeDa((int)c); float dx = z.x - p.x, dy = z.y - p.y; if (dx * dx + dy * dy < m) { m = dx * dx + dy * dy; k = (int)c; } }
     lua_pushnumber(l, k >= 0 ? cosas[k].id : 0); return 1;
 }
 static int fGetWeaponDataValue(lua_State* l) {
@@ -183,6 +184,9 @@ static int fRemoveWorldText(lua_State* l) {
 }
 // los fijos a la pantalla, con sus desplazamientos en 1920x1080; los del mundo, sobre su cosa. APROXIMADO: con RalewaySemiBold32 para todas las fuentes
 template <class S> static void textosDibuja(S aPant, float escPant, float dt) {
+    // los datos de Turn() salen 0,25 s despues de empezarlo y se quitan al ejecutar: con un Turn() mas corto que eso se quedaban puestos
+    static float sinPlan = 0; sinPlan = fase == F_PLANEA ? 0 : sinPlan + dt;
+    if (sinPlan > .5f) for (size_t i = 0; i < textosM.size(); i++) if (textosM[i].quita < 0 && textosM[i].id.compare(0, 11, "Focus_Info_") == 0) for (auto& x : textosM) if (x.cosa == textosM[i].cosa && x.quita < 0) x.quita = x.quitaD = .05f;
     for (size_t i = 0; i < textosM.size();) {
         TextoM& t = textosM[i]; t.a = std::min(1.f, t.a + dt / t.entra);
         if (t.vida > 0 && t.quita < 0 && (t.vida -= dt) <= 0) t.quita = t.quitaD = .25f;
@@ -205,7 +209,7 @@ template <class S> static void textosDibuja(S aPant, float escPant, float dt) {
 struct Zona { int id; std::vector<std::string> grupos; std::vector<V2> p; };
 static std::vector<Zona> zonas; static int zonaIdx = -1, zonasG = 0; static float zonaA = 0, zonaT = 0;
 static void cargaArenas() {
-    FILE* f = fopen(DIR "port3/hud/Arenas.txt", "r"); if (!f) { nota("no esta Arenas.txt: sin paredes de pelea\n"); return; }
+    FILE* f = fopen(rutaMapa("arenas.txt", "port3/hud/Arenas.txt").c_str(), "r"); if (!f) { nota("no esta Arenas.txt: sin paredes de pelea\n"); return; }
     int id, n; char g[256];
     while (fscanf(f, "%d %255s %d", &id, g, &n) == 3) { Zona z; z.id = id; char* s = strtok(g, ","); while (s) { z.grupos.push_back(s); s = strtok(nullptr, ","); }
         for (int i = 0; i < n; i++) { V2 q; if (fscanf(f, "%f %f", &q.x, &q.y) != 2) break; z.p.push_back(q); } zonas.push_back(z); }
@@ -272,7 +276,7 @@ static std::string mundoInforme() {
 }
 static void mundoPaso(float dt) { sonidoPaso(); vozPaso(); curasPaso(dt); sFiltro = fase == F_PLANEA; }
 static void registraMundo(lua_State* l) {
-    trasDanoF = trasDano; cargaArenas(); cargaVidUI();
+    trasDanoF = trasDano; trasActivar = huevoDelMapa; cargaArenas(); cargaVidUI();
     static const luaL_Reg f[] = {{"PlaySpeech", fPlaySpeech}, {"PlaySpeechNow", fPlaySpeechNow}, {"StopSpeech", fStopSpeech}, {"IsSpeechPlaying", fIsSpeechPlaying2}, {"PauseSpeech", fPauseSpeech}, {"ResumeSpeech", fResumeSpeech},
         {"StopSound", fStopSound}, {"SetSoundCueValue", fSetSoundCueValue}, {"GetSoundCueValue", fGetSoundCueValue}, {"GetMixingId", fGetMixingId}, {"AddTriggerThings", fAddTriggerThings}, {"RemoveTriggerThings", fRemoveTriggerThings},
         {"FireWeapon", fFireWeapon}, {"SetInvulnerable", fSetInvulnerable}, {"SetVulnerable", fSetVulnerable}, {"GetHealthFraction", fGetHealthFraction2}, {"GetIds", fGetIds}, {"GetActiveWeaponName", fGetActiveWeaponName},

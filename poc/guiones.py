@@ -66,7 +66,7 @@ def repetidas(cod):
         nRep += len(extra)
         if not extra: return m.group(0)
         return '({' + m.group(1).rstrip() + ', ' + ', '.join(extra) + ' })'
-    return re.sub(r'\(\{([^{}\n]*)\}\)', una, cod)
+    return re.sub(r'\(\s*\{([^{}\n]*)\}\s*\)', una, cod)
 
 for x in ('.world_scripts', '.scripts'):
     n = (mapa if x == '.scripts' else re.sub(r'\d+$', '', mapa)) + x

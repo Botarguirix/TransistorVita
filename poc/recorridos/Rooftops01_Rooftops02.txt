@@ -1,0 +1,5 @@
+# Rooftops01 al volver del ala oeste (Rooftops02): ascensor este
+espera 6
+usa 40066
+usa 10007
+espera 10

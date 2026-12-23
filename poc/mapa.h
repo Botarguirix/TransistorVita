@@ -62,6 +62,15 @@ struct Mapa {
         visto.assign(polis.size(), 0);
         return true;
     }
+    // un poligono que se mueve (ascensores): cambia de cubos solo cuando hace falta
+    void mueveP(int id, float dx, float dy) {
+        Poli& q = polis[id]; float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f; Rect a = q.b;
+        for (V2& v : q.p) { v.x += dx; v.y += dy; x0 = std::min(x0, v.x); x1 = std::max(x1, v.x); y0 = std::min(y0, v.y); y1 = std::max(y1, v.y); }
+        q.c.x += dx; q.c.y += dy; q.b = {(int)floorf(x0), (int)floorf(y0), (int)ceilf(x1 - x0) + 1, (int)ceilf(y1 - y0) + 1}; const Rect& b = q.b;
+        if (piso(a.x, CUBO) == piso(b.x, CUBO) && piso(a.y, CUBO) == piso(b.y, CUBO) && piso(a.x + a.w, CUBO) == piso(b.x + b.w, CUBO) && piso(a.y + a.h, CUBO) == piso(b.y + b.h, CUBO)) return;
+        for (int i = piso(a.x, CUBO); i <= piso(a.x + a.w, CUBO); i++) for (int j = piso(a.y, CUBO); j <= piso(a.y + a.h, CUBO); j++) { auto& c = cubos[clave(i, j)]; c.erase(std::remove(c.begin(), c.end(), id), c.end()); }
+        for (int i = piso(b.x, CUBO); i <= piso(b.x + b.w, CUBO); i++) for (int j = piso(b.y, CUBO); j <= piso(b.y + b.h, CUBO); j++) cubos[clave(i, j)].push_back(id);
+    }
     // llama f(id) una vez por cada poligono cuya caja toca r
     template <class F> void cerca(const Rect& r, F f) {
         vuelta++;
