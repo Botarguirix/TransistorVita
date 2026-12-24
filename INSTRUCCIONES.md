@@ -86,12 +86,12 @@ bash pc.sh 900 3               # 900 s de juego, una captura cada 3 s
 ```
 mkdir -p build && cd build
 export VITASDK=C:/vitasdk PATH="/c/msys64/ucrt64/bin:/c/vitasdk/bin:$PATH"
-cmake -G Ninja .. && ninja TransistorVita-v0.2.2-alpha.vpk
+cmake -G Ninja .. && ninja TransistorVita-v0.2.3-alpha.vpk
 ```
 
 Instalación:
 
-1. Instala `build/TransistorVita-v0.2.2-alpha.vpk` con VitaShell.
+1. Instala `build/TransistorVita-v0.2.3-alpha.vpk` con VitaShell.
 2. Ejecuta `bash datos_pc.sh` y copia **el contenido** de `build_pc/datos/` a `ux0:data/transistor_poc/` de la consola (por FTP o USB desde VitaShell). Son los mismos archivos y nombres que usa la versión de PC.
 
 Los nombres con número (`IA4.txt`, `Sonidos11.txt`, `Fx_Welcome01l.bin`, `Paquete11.pak`, `Hud3.bin`…) existen porque la herramienta de pruebas no puede sobrescribir archivos en la consola: cuando cambia un dato se sube con otro nombre. El código pide siempre el nombre actual.
