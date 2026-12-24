@@ -49,7 +49,7 @@ static void hudFunde(const std::vector<std::string>& n, float fr, float vel) {
 // ---- barra de Turn() ----
 static const float BX0 = 130, BX1 = 1790, BY = 90, BW = BX1 - BX0;
 static float hudDestello = 0; static int faseAntesHud = F_NADA;
-static std::string mayus(std::string s) { for (auto& c : s) if (c >= 'a' && c <= 'z') c -= 32; return s; }
+static std::string mayus(std::string s) { for (size_t i = 0; i < s.size(); i++) { unsigned char c = s[i]; if (c >= 'a' && c <= 'z') s[i] -= 32; else if (c == 0xc3 && i + 1 < s.size() && (unsigned char)s[i + 1] >= 0xa0) s[++i] -= 32; } return s; }
 // tramo: 0 andar, 1 ataque, 2 libre (focus_bar_walk/power/unused)
 static void hudTramo(int k, float xa, float xb, float a, const std::string& txt = "", uint32_t col = 0xffffffff) {
     float w = xb - xa; if (w <= 0) return;
@@ -114,6 +114,7 @@ static bool funcionUsable(const std::string& c) {
     if (c == "Blink") return pBlink.ok && armado && ((nada && enfBlink <= 0) || (pl && barra >= pBlink.coste));
     if (c == "Jumper") return pBounce.ok && armado && ((nada && enfBounce <= 0 && tQuieta <= 0) || (pl && barra >= pBounce.coste));
     if (c == "Hide") return pMask.ok && armado && ((nada && enfMask <= 0 && redOculta <= 0) || (pl && barra >= pMask.coste));
+    { int f = funDe(c); if (f >= 0) return funs[f].d.ok && armado && ((nada && funLibre(f) && tQuieta <= 0) || (pl && f != FN_HELP && barra >= funs[f].d.coste)); }
     return false;
 }
 static void hudArmasDibuja() {
@@ -123,6 +124,7 @@ static void hudArmasDibuja() {
     for (int i = 0; i < 4; i++) {
         float wx = PX + DX[i], wy = PY + 15; const char* ic = nullptr; bool usable = false;
         if (cartas.count(mano[i])) { ic = iconoDe(mano[i]); usable = funcionUsable(mano[i]) && controlSi(CONTROL_T[i]); }
+        else if (rotas.count(mano[i])) { ic = iconoDe(mano[i]); if (ic) hudImg(hi(ic), wx, wy, .39f, a, 0xff202060); ic = nullptr; }      // sobrecargada
         if (ic) { hudImg(hi(ic), wx, wy, .39f, a, usable ? 0xffffffff : 0xff808080); hudImg(hi("hud_active_slot"), wx, wy - 34, 1, a); }
         hudImg(hi(BOT[i]), wx, wy - 6, 1, a);
     }
@@ -155,9 +157,12 @@ static void subtituloPon(const std::string& ev) {           // el evento es /VO/
     bool alt = !id.compare(0, 5, "Royce") || !id.compare(0, 3, "Red") || !id.compare(0, 5, "Sybil");      // IsAltSubtitleActor
     SubFila& s = alt ? subB : subA; s.txt = it->second; s.ls = parteLineas(fuenteGrande, s.txt, SUB_ESC, SUB_ANCHO); s.on = true; s.quita = -1; subMostrados++;
 }
-static std::string vozActual;      // la frase que suena (mundo.cpp)
+// Royce habla por su cuenta: su frase puede sonar a la vez que la del Transistor (mundo.cpp)
+static std::string vozActual, vozRoyce;      // la frase que suena de cada uno (mundo.cpp)
+static bool esDeRoyce(const std::string& ev) { size_t b = ev.find_last_of('/'); return ev.compare(b == std::string::npos ? 0 : b + 1, 5, "Royce") == 0; }
+static bool subBRoyce = false;
 static void subFilaDibuja(SubFila& s, float y, uint32_t col, float dt) {
-    if (s.on && vozActual.empty()) { if (s.quita < 0) s.quita = .5f; else if ((s.quita -= dt) <= 0) s.on = false; }   // FadeDelay 0,5 tras OnSoundDone
+    if (s.on && (&s == &subB && subBRoyce ? vozRoyce : vozActual).empty()) { if (s.quita < 0) s.quita = .5f; else if ((s.quita -= dt) <= 0) s.on = false; }   // FadeDelay 0,5 tras OnSoundDone
     s.a = std::max(0.f, std::min(1.f, s.a + (s.on ? dt : -dt) / .25f)); if (s.a <= 0 || s.ls.empty()) return;
     float fila = fuenteGrande.inter * SUB_ESC, h = fila * s.ls.size(), y0 = hY(y) - h / 2;
     hudImg(hi("subtitle_shadow"), 960, y, .75f, s.a * .2f);                // BackgroundOpacity 0,2 en juego

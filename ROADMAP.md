@@ -5,41 +5,68 @@ Método de `D:\Proyectos\_VitaComun\conocimiento\` (01, 06, 13, 16): roadmap viv
 
 Leyenda: ✅ visto en la Vita · 🖥️ solo en PC · ⚠️ sin confirmar · ⬜ por hacer · 🔶 en curso
 
-## Meta alcanzable: **v0.1-alpha = Welcome01 de principio a fin**
-Welcome01 es la primera zona entera del juego: intro, primeras peleas (26 unidades: 13 Speeder, 7 Suppressor, 2 Demolisher, 1 Popper…), terminales y salida.
-Es la meta realista porque **todo lo que pide ya existe en un solo mapa**, y sus piezas (combate, Turn(), interfaz, guardado) son las que reutilizan los otros 31 mapas.
-El juego completo (32 mapas, Sandbox incluido) queda como meta lejana, sin fecha: se decide al cerrar la v0.1.
+## Dónde está (23-12-2026)
+La **v0.1-prealpha** (Welcome01) está publicada. El **juego entero** se ha recorrido con el piloto en el PC y, el 23-12-2026, en la Vita .79: de Welcome01 a los créditos y el paso a la Recursión, sin errores de guion.
+En la consola se hizo por tramos, con varias versiones y arrancando alguno desde una partida guardada en el PC, y sin perder funciones por sobrecarga. Jugarlo a mano está por hacer.
 
-Cada hito se cierra solo con su **criterio comprobado en la .48** (capturas y registro), a 60 fps, con pico < 381 MiB de RAM y < 112 MiB de VRAM.
+Criterio para cerrar un hito: visto en la Vita (capturas y registro), a 60 fps, con pico < 381 MiB de RAM y < 112 MiB de VRAM.
 
-| Hito | Qué | Criterio de cierre | Estado |
-|---|---|---|---|
-| 0–2 | Viabilidad; Red camina por Welcome01 con choques, cámara y animaciones | Visto a 60 fps | ✅ [VIABILIDAD](VIABILIDAD.md) · [HITO1](HITO1.md) · [HITO2](HITO2.md) |
-| 3 | **Intro jugable**: título → plaza → sacar la espada → correr hasta la primera pelea, con guiones, sonido, bloom, texto y efectos | La intro llega sola hasta la primera pelea sin errores de guion; ningún temporizador ni función vacía que la frene | ✅ prueba 34: la intro llega sola a la primera pelea · [HITO3](HITO3.md) |
-| 4 | **Primera pelea en tiempo real** (grupo EnemyI: el Suppressor del tutorial, el que nace de su huevo y su huevo): Red ataca con Crash(), los enemigos se acercan y disparan, vida y muerte de ambos, huevos, la pelea termina y abre el paso (cubos que se rompen) | Se gana la primera pelea con el stick y los botones; registro de golpes y vida | ✅ pruebas 37–38 con el piloto; ⚠️ falta jugarla a mano · [HITO4](HITO4.md) |
-| 5 | **Turn()**: congelar, planificar movimientos y ataques con la barra, ejecutar y recargar | Una pelea ganada usando solo Turn() | ✅ pruebas 44–51 con el piloto; ⚠️ falta jugarlo a mano · [HITO5](HITO5.md) |
-| 6 | **Interfaz de combate** mínima: vida, barra de Turn(), ranuras de funciones, con las imágenes y la fuente originales; subtítulos de las voces | Se ve y se lee en la pelea, en español | ✅ pruebas 55–56 con el piloto; ⚠️ falta que el usuario lo vea en la consola · [HITO6](HITO6.md) |
-| 7 | **Resto de Welcome01**: todas sus peleas y enemigos (Suppressor, Demolisher, Popper), terminales (OnUsed), puertas y el final del mapa | Se juega Welcome01 entero de la intro a la salida | 🔶 [HITO7](HITO7.md) |
-| 8 | **v0.1-alpha**: menú MODS con fuentes, guardado al salir del mapa, convertidor de doble clic, icono y LiveArea, Title ID propio | El usuario instala desde cero con su copia y juega Welcome01 entero | 🔶 [HITO8](HITO8.md) |
+| Hito | Qué | Estado |
+|---|---|---|
+| 0–2 | Red camina por Welcome01 con choques, cámara y animaciones | ✅ [VIABILIDAD](VIABILIDAD.md) · [HITO1](HITO1.md) · [HITO2](HITO2.md) |
+| 3 | Intro jugable | ✅ [HITO3](HITO3.md) |
+| 4 | Primera pelea en tiempo real | ✅ con el piloto; ⚠️ falta jugarla a mano · [HITO4](HITO4.md) |
+| 5 | `Turn()` | ✅ con el piloto; ⚠️ falta jugarlo a mano · [HITO5](HITO5.md) |
+| 6 | Interfaz de combate y subtítulos | ✅ con el piloto; ⚠️ falta que el usuario lo vea en la consola · [HITO6](HITO6.md) |
+| 7 | Welcome01 entero | 🔶 con el piloto en la Vita; falta jugarlo a mano · [HITO7](HITO7.md) |
+| 8 | Menú MODS, guardado, convertidor, icono y LiveArea | 🔶 instalado en la Vita; falta que el usuario instale desde cero · [HITO8](HITO8.md) |
+| 9 | **Historia completa**: todos los mapas, jefes, duelo final, créditos y paso a Recursión | ✅ con el piloto en la .79; ⚠️ falta jugarla a mano. Sin recorrer: ramas opcionales y la Recursión entera |
+| 10 | **Combate completo**: las 16 funciones, mejoras, pasivas, memoria, sobrecarga (se pierden funciones), limitadores | 🖥️ visto en partidas de prueba; cada mejora por separado, sin comprobar una a una |
+| 11 | **Recursión y Sandbox**: enemigos sorteados y los seis retos | 🖥️ el piloto gana el de supervivencia y pasa oleadas del sin fin; los demás se juegan sin errores, pero no los ha ganado |
+| 12 | **Acabado visual y sonido** | 🖥️ enemigos tapados por las fachadas, desenfoque radial, luces y capas que cambian los guiones; ver «Límites conocidos» |
+| 13 | Todo en Vita3K | 🔶 comprobados Welcome01 y la primera pelea de Goldwalk01; otros mapas, solo con versiones anteriores |
+| 14 | **Todo en la Vita** a 60 fps | 🔶 historia recorrida; ver «Rendimiento en la Vita» |
 
-## Qué falta (resumen)
-- **Puede hacerlo la IA:** hitos 3 a 8 (código, convertidores y pruebas en la .48 con capturas y registro).
-- **Solo el usuario:** oír el sonido (el agente no graba audio), jugar y reportar por lista numerada, decidir qué se publica.
-- **Abierto:** cuánto se parece el combate al original sin poder compararlo lado a lado (el usuario lo juzga en el hito 4); si después de la v0.1 se va a por el juego completo.
+## Rendimiento en la Vita (.79, 23-12-2026)
+Media del fotograma según el registro, sin capturas, salvo donde se dice.
 
-## Riesgos que deciden el plan
-- **Combate (hitos 4–5):** el hito 4 ya tiene Crash, IA sencilla, vida, huevos y cubos (ver [HITO4](HITO4.md)); queda Turn(). El original es C# decompilado (en `decomp/` del proyecto: solo local, no se publica): al principio se siguió de cerca su lógica; antes de publicar el código, esas partes se rehicieron con código propio (ver HITO7, «Reescritura sin el decompilado»). Se avanza de una función a la vez. Se empieza con una sola (Crash) y un solo enemigo.
-- **Rendimiento con enemigos y efectos a la vez:** la intro va a 60 con margen (≈16 ms de CPU por fotograma de dibujo); en pelea habrá que medir. Si no llega, se aplican los recortes aceptados en las guías (efectos y partículas, nunca controles, daño, choques ni velocidad).
-- **Efectos sin profundidad (3.15):** se dibujan encima de todo; puede notarse en pelea. Arreglo previsto: meterlos en el orden de dibujo de la escena.
+| Mapa | Antes | Ahora |
+|---|---|---|
+| Elevators01 | 35 fps | 59 fps |
+| Canals01 | 40 fps | 57 fps |
+| Monster01 | 43 fps | 56 fps |
+| Showdown01 | 45 fps | 60 fps (escena a 720×408, interfaz a 960×544) |
+
+- Welcome01, Cycle01, Flashback01 y Boat01 iban a 60; Stage01, Stage02, Doors01 y Sandbox01, a 56–59, y Goldwalk01 a 46 (todos con la versión anterior, sin volver a medir).
+- Memoria: 100,1 de 112 MB como mucho en los cuatro mapas de la tabla.
+- Arreglado: los enemigos de apoyo y el piloto repasaban en cada fotograma las miles de cosas del mapa; los choques calculan sus ejes una sola vez.
+
+## Límites conocidos
+- Los efectos sueltos (proyectiles, explosiones, marcas en el suelo) y los jefes grandes se siguen dibujando encima de la escena; las unidades normales ya no.
+- Las partes semitransparentes de una fachada no tapan a los enemigos: solo las opacas.
+- Sin el desenfoque de fondo (bokeh) del original.
+- Lo que no sale de los datos del juego va marcado `APROXIMADO` en el código.
+- Hay funciones de guion sin efecto propio (por ejemplo `SetAudioFocusEffect` o `AddAutoLockTarget`): el registro las cuenta en «vacias mas pedidas».
+- Algunos sonidos no se encuentran en los bancos: el registro los lista como «sonido: sin datos».
 
 ## Próximos pasos
-1. ⬜ Que el usuario juegue a mano las dos primeras peleas con el paquete de `entrega/` (X = Crash, R = Turn(), L = Deshacer, CUADRADO = Breach) y diga si se parecen al original; con eso se cierran los hitos 4 y 5.
-2. ✅ Hito 6 ([HITO6](HITO6.md)): vida, ranuras y barra de Turn() con las imágenes originales, encendidas por los guiones, y subtítulos en español. Pruebas 55 y 56: 60 fps, 0 errores de guion. Falta que el usuario lo vea en la consola.
-3. 🔶 Hito 7 ([HITO7](HITO7.md)): el resto de Welcome01, tramo a tramo con el piloto. Ya llega (prueba 69) a la cerradura, la azotea, EnemyO, la terminal del tiempo (pantalla propia, votación) y la emboscada de EnemyG. La IA del Speeder ya está completa, por datos (pruebas 70 y 71); el Popper y la escena del póster, también (prueba 73); PATHFIND usa una búsqueda de camino propia. El Demolisher también tiene ya IA por datos (prueba 74). Spark() y Blink funcionan en tiempo real (`poderes.cpp`, prueba 75), y el piloto recorre ya todo Welcome01 hasta la pelea final: candado, pasillo, artefacto del virus, Blink y puerta 974. Spark() y Blink también se planean en Turn() (prueba 76) y tienen sus iconos en las ranuras 3 y 4 (prueba 77). La mejora del Transistor (subida de nivel y `CardBuyScreen`, `mejora.cpp`) ya funciona (prueba 78); equipar Bounce() y Mask() espera a que estén hechas. La salida también (prueba 79): el piloto recorre Welcome01 de principio a fin, hasta `LoadMap Cycle01`. Bounce() y Mask() ya están hechas y se equipan en la HandScreen (prueba 80). En el PC ya están también las voces encadenadas, el resumen de cada pelea, las paredes de la arena, las curas, la terminal con sus vídeos y la de noticias, y el artefacto del virus resuelto con Turn() (HITO7, «Piezas finales»). En la .48 también (prueba 82): el piloto recorre Welcome01 entero, con 0 errores de guion y a 60 fps. Para cerrar el hito falta que el usuario lo juegue a mano.
+1. ⬜ Que el usuario lo juegue a mano y diga si el combate se siente como el original: con eso se cierran los hitos 4 a 9.
+2. ⬜ Volver a medir en la .79 los mapas que no llegaban a 60 (Goldwalk01, Stage01, Stage02, Doors01, Canals01, Monster01).
+3. ⬜ Ramas opcionales, la Recursión entera y los retos del Sandbox en la consola.
+4. ⬜ Decidir con el usuario qué se publica y con qué versión.
 
-4. 🔶 Hito 8 ([HITO8](HITO8.md)), en el PC: menú MODS con START (fuente original o una de las 15 libres del VPK, subtítulos, tamaño, vista y salir), guardado al salir del mapa con pantalla de fin, icono y LiveArea propios y convertidor de doble clic (`CONVERTIR.bat`), que da desde cero los mismos datos que los de prueba. En la .48, el VPK nuevo ya instala (las pruebas 83 y 84 fallaron por el zip y por PNG de 2 bits). Prueba 85: Welcome01 entero, 0 errores de guion y partida guardada. Pruebas 86 y 87: menú MODS entero y la alpha instalada con su Title ID, `TRSV00001`. Falta: la pantalla de fin, sin ver en la Vita, y que el usuario instale desde cero y lo juegue.
+## Qué hace cada uno
+- **La IA:** código, convertidores y pruebas en PC, Vita3K y Vita con capturas y registro.
+- **Solo el usuario:** oír el sonido, jugar a mano, y decidir qué se publica.
+
+## Reglas del código
+- El original es C#; su decompilado (`decomp/`) es solo consulta local, no se traduce ni se publica. El comportamiento es código propio, a partir de los XML, los guiones y de cómo se ve el juego.
+- Nada del juego sale del PC: el usuario convierte su propia copia.
 
 ## Pruebas
+- **Historia entera en el PC:** `build_pc/m/cadena4.sh`, en diez tramos que no dependen entre sí. **Retos:** `build_pc/m/retos.sh`. **Arranque de los mapas:** `poc/mapas_pc.sh`. Las rutas del piloto están en `poc/recorridos/`.
+- **Vita .79:** `poc/ftp_todo.py` (datos) y `poc/prueba79.sh N minutos [instala]`; `poc/sigue79.sh N minutos` para seguir una prueba ya arrancada; `poc/mide79.sh segundos mapa...` para medir fotogramas sin capturas.
+- Lo que sigue es de la época de Welcome01; `juego.sh`, `captura.sh` y `pulsa.sh` apuntan a la .48, que ya no se usa.
 - `poc/juego.sh N [datos|anims [videos]|sonidos|fuentes|fx|choques|ataque|combate|turn|sonturn|hud]` (hud sube `Hud.bin` y `Subtitulos.es.txt`; sonturn sube solo `Sonidos6.txt` y sus muestras; turn sube `Welcome01_2.lub`, los guiones con las claves repetidas como lista, y los sonidos de Turn(); fx sube `Fx_Welcome01d.bin`; ataque, MuseAttack y sus tiempos; combate, `Fx_Welcome01e.bin` y los choques con las paredes inactivas; choques, `Welcome01_choques_ids.bin`); con `PILOTO=1` pulsa TRIÁNGULO varias veces y captura cada 3 s mientras el piloto juega solo (.48). La primera ejecución tras editar `juego.sh` a veces no devuelve nada: repetirla: sube, instala y lanza. Pulsa X para empezar y captura la intro cada 2 s; X otra vez para sacar la espada; luego TRIÁNGULO (recorrido de prueba). Baja `resultado_escena.txt`. La consola no deja sobrescribir archivos: cada versión de datos va con nombre o carpeta nueva. La primera X espera 6 s: la intro no admite mando hasta ALLOW_FIRST_INPUT.
 - `poc/espera.sh`: animación de espera. `poc/prueba_choque.cpp`: choques en el PC.
 - Ayudas en el juego: TRIÁNGULO piloto (pasa la intro, gana la primera pelea con Crash, recoge el huevo y rompe un cubo), SELECT vista, L+R se salta el DisableInput de los guiones, START sale.

@@ -14,19 +14,14 @@ El port es un motor propio en C++ (vitaGL + Lua 5.1) que, al arrancar, **lee los
 
 ## Estado
 
-Mapa de prueba: **Welcome01** (el comienzo del juego), de principio a fin.
+**v0.2-alpha: el juego completo.** La historia se ha recorrido de Welcome01 a los créditos y el paso a la Recursion con un piloto automático, en PC y en una PS Vita, sin errores de guion.
 
-| Hito | Contenido | Estado |
-|---|---|---|
-| 1–2 | Viabilidad y pruebas de rendimiento en la Vita (texturas, vídeo con alfa, audio sin FMOD, guiones Lua) | ✅ |
-| 3 | Escena real: mapa, luces, bloom, Red con sus animaciones, sonido, guiones y cámara | ✅ |
-| 4 | Combate en tiempo real: Crash(), IA, vida, huevos y cubos | ✅ |
-| 5 | Turn(): planear, ejecutar y recuperar | ✅ |
-| 6 | Interfaz: vida, ranuras, barra de Turn(), subtítulos | ✅ |
-| 7 | Resto de Welcome01: enemigos, terminal, Spark(), Blink, mejora del Transistor, Bounce(), Mask() y salida del mapa | 🔶 completo con el piloto; falta jugarlo a mano |
-| 8 | v0.1-prealpha: menú MODS, guardado al salir del mapa, convertidor de doble clic, icono y LiveArea | 🔶 en pruebas |
+- **Nadie lo ha jugado todavía entero a mano:** puede haber bloqueos o cosas que no se sientan como en el original.
+- La mayoría de los mapas van a 55–60 fps en la Vita; algunas peleas bajan. El duelo final dibuja la escena a 720×408.
+- Sin comprobar en la consola: ramas opcionales, la Recursion entera y los retos del Sandbox.
+- Algunos efectos y valores del combate son aproximados.
 
-Detalle de cada hito en `HITO1.md`…`HITO8.md`; plan general en [ROADMAP.md](ROADMAP.md); estudio inicial en [VIABILIDAD.md](VIABILIDAD.md).
+Cifras y límites en [ROADMAP.md](ROADMAP.md); los primeros hitos, en `HITO1.md`…`HITO8.md`; estudio inicial en [VIABILIDAD.md](VIABILIDAD.md).
 
 ## Descarga
 

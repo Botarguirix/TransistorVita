@@ -14,6 +14,8 @@ C="/c/Program Files (x86)/Steam/steamapps/common/Transistor/Content"
 2. Haz doble clic en `CONVERTIR.bat` (raíz del repositorio). Busca tu copia en Steam; si está en otra carpeta: `CONVERTIR.bat "D:\...\Transistor\Content"`.
 3. Al acabar, copia `work/para_la_vita/transistor_poc` a `ux0:data/` de la consola e instala el VPK. Instrucciones en `work/para_la_vita/LEEME.txt`.
 
+Convierte el juego completo: cuenta con unos 2 GB libres y un rato largo.
+
 No descarga ni instala nada, y se puede repetir: lo ya convertido se salta. Si algo falla, el registro está en `work/convertir.log`.
 
 ## 1. Requisitos
@@ -41,7 +43,7 @@ gcc -O2 bik2vta.c -o build/bik2vta.exe
 
 ## 3. Convertir los datos de tu copia
 
-Cada convertidor dice en su cabecera cómo se usa. Todos escriben en `poc/datos/`, que **no se comparte**. Para Welcome01:
+Cada convertidor dice en su cabecera cómo se usa. Todos escriben en `poc/datos/`, que **no se comparte**. Como ejemplo, para un mapa (`todos.sh` hace todos los mapas):
 
 | Qué | Orden | Salida |
 |---|---|---|
@@ -84,12 +86,12 @@ bash pc.sh 900 3               # 900 s de juego, una captura cada 3 s
 ```
 mkdir -p build && cd build
 export VITASDK=C:/vitasdk PATH="/c/msys64/ucrt64/bin:/c/vitasdk/bin:$PATH"
-cmake -G Ninja .. && ninja TransistorVita-v0.1-prealpha.vpk
+cmake -G Ninja .. && ninja TransistorVita-v0.2-alpha.vpk
 ```
 
 Instalación:
 
-1. Instala `build/TransistorVita-v0.1-prealpha.vpk` con VitaShell.
+1. Instala `build/TransistorVita-v0.2-alpha.vpk` con VitaShell.
 2. Ejecuta `bash datos_pc.sh` y copia **el contenido** de `build_pc/datos/` a `ux0:data/transistor_poc/` de la consola (por FTP o USB desde VitaShell). Son los mismos archivos y nombres que usa la versión de PC.
 
 Los nombres con número (`IA4.txt`, `Sonidos11.txt`, `Fx_Welcome01l.bin`, `Paquete11.pak`, `Hud3.bin`…) existen porque la herramienta de pruebas no puede sobrescribir archivos en la consola: cuando cambia un dato se sube con otro nombre. El código pide siempre el nombre actual.
@@ -106,5 +108,3 @@ Los nombres con número (`IA4.txt`, `Sonidos11.txt`, `Fx_Welcome01l.bin`, `Paque
 | R | Turn(): planear; otra vez, ejecutar |
 | L | Deshacer al planear |
 | START | Menú MODS: fuente, subtítulos, tamaño de los subtítulos, vista y salir del juego |
-
-Al empezar, antes de tener Spark(), pulsar TRIÁNGULO o CUADRADO arranca el **piloto automático** de pruebas, que recorre el mapa solo.

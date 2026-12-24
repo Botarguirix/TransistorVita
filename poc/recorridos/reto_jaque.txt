@@ -1,0 +1,3 @@
+espera 7
+pelea EnemyA
+espera 15

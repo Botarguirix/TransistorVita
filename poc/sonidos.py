@@ -32,13 +32,18 @@ for f in ['AudenFMOD_Music.bank', 'AudenFMOD_Ambience.bank']:
         # version numerada (TrailerSong -> TrailerSongV3) y capas en minusculas (Lounge -> LoungeDrums...; las DIRTY son otra mezcla)
         b = re.sub(r'_(MC|3d|3D)$', '', n); ok = ok or [x for x in L if re.fullmatch(re.escape(b) + r'(Long)?V\d+', x[6])]
         capas = [x for x in L if re.fullmatch(re.escape(b) + r'(Drums|Vocals|Guitars|Keys)', x[6])]; ok = capas + ok if capas else ok
+        if not ok: ok = [x for x in L if re.fullmatch(re.escape(b) + r'(MUSIC|DRUMS|VOCALS|GUITARS|KEYS)', x[6], re.I)]      # SoftJazzyVIRUS_MC -> SoftJazzyVirusMUSIC, ...
         if ok: eventos[ev] = [x[6] for x in ok]; tareas += [(p, ini, x) for x in ok]
 # efectos: eventos FMOD por nombre; las variantes numeradas (Footsteps_Concrete_1, _2...) se eligen al azar al sonar ('?')
 GEN = ('Standard', 'Combat', 'UI', 'Camera', 'Terminal', 'PlayerProgress', 'Focus')
 gui2 = gui + ''.join(open(C + '/Scripts/' + f, encoding='utf-8', errors='replace').read() for f in os.listdir(C + '/Scripts') if f.startswith(GEN))
 efx = set(m.strip('/') for m in re.findall(r'PlaySound\s*\(\s*\{\s*Name\s*=\s*"([^"]+)"', gui2))
 if '"Summoner"' in gui: efx |= {'SFX/Enemy Sounds/Summoner/SummonerOnDeath', 'SFX/Enemy Sounds/Summoner/SummonerOnHit'}
-efx |= {'SFX/World Sounds/SandboxDoorUse', 'SFX/Enemy Sounds/EnergyShieldOnHit'}
+if 'RoyceSlam' in gui:      # el duelo con Royce: sus funciones y sus voces
+    efx |= {'SFX/Player Sounds/' + n for n in ('Weapon_Orb_Fire', 'Weapon_Orb_Charge', 'Weapon_Tracker_Fire', 'Weapon_Jumper_Fire', 'Weapon_Jumper_Ricco', 'Weapon_Bomb_Fire', 'Weapon_Bomb_Charge', 'Weapon_Bomb_Detonate', 'Weapon_Bomb_Fuse', 'Weapon_Snipe_FireAlt', 'Weapon_Clusterbomb_Fire', 'WeaponDetonate2', 'Chord')}
+    efx |= set(re.findall(r'SFX/Enemy Sounds/Royce/\w+', gui))
+if 'Demolisher' in gui: efx.add('SFX/Enemy Sounds/Demolisher/DemolisherTractorBeam')      # su gancho
+efx |= {'SFX/World Sounds/SandboxDoorUse', 'SFX/Enemy Sounds/Flusher/FlusherFire', 'SFX/Enemy Sounds/EnemyPhaseIn', 'PeacemakerDeath', 'SFX/Enemy Sounds/EnergyShieldOnHit'}
 efx |= {m.strip('/') for m in re.findall(r'PlaySpeech\s*\(\s*\{\s*Name\s*=\s*"(/?SFX/[^"]+)"', gui)}      # quejidos y risas
 # combate (hito 4): los que piden las armas, unidades y obstaculos de la primera pelea en sus XML (PlayerWeapons Slam, Suppressor, PlayerUnits, Virus, Eggs)
 efx |= {'SFX/Menu Sounds/PowerToggleNEW', 'SFX/Player Sounds/Weapon_Slam_Charge', 'SFX/Player Sounds/Weapon_Slam_Fire2', 'SFX/Player Sounds/Vocalizations/Muse_Attack_Light', 'SFX/Player Sounds/Vocalizations/Muse_Attack_Pull',
@@ -49,7 +54,7 @@ efx |= {'SFX/Menu Sounds/PowerToggleNEW', 'SFX/Player Sounds/Weapon_Slam_Charge'
         'SFX/Enemy Sounds/EggPhaseIn', 'SFX/Enemy Sounds/EggPreHatchAlt', 'SFX/Enemy Sounds/EggHatchAlt', 'SFX/Enemy Sounds/EggCollect2', 'SFX/Enemy Sounds/EnemyDeathAlt',
         'SFX/Player Sounds/FocusBegin', 'SFX/Player Sounds/FocusMoveAlt', 'SFX/Player Sounds/FocusAction', 'SFX/Player Sounds/FocusUndoAlt', 'SFX/Player Sounds/CannotFocus', 'SFX/Player Sounds/FocusRecovery', 'SFX/Player Sounds/FocusExecute', 'SFX/Player Sounds/Weapon_Snipe_Fire', 'SFX/Player Sounds/Weapon_Snipe_Charge', 'SFX/Player Sounds/FocusReady'}   # Turn() (hito 5)
 # IA por datos (iadatos.cpp): los sonidos de las unidades que ya se mueven por datos, de sus armas y proyectiles (datos/hud/IA.txt, de ia.py)
-IA_TIPOS = ('Berserker', 'Speeder', 'Popper', 'Demolisher', 'Lobber', 'Zoner', 'Shielder', 'Priest', 'Flusher', 'Summoner') + (('Monster',) if mapa == 'Monster01' else ())
+IA_TIPOS = ('Haunt', 'Berserker', 'Speeder', 'Popper', 'Demolisher', 'Lobber', 'Zoner', 'Shielder', 'Priest', 'Flusher', 'Summoner') + (('Monster',) if mapa == 'Monster01' else ())
 try:
     ia = [l.split() for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'datos/hud/IA.txt'), encoding='utf-8')]
     uni, armas, proys, act = {}, set(), set(), None
@@ -79,7 +84,7 @@ p, ini, L = banco('AudenFMOD_Sounds.bank')
 norma = lambda t: re.sub(r'[_ ]', '', t.lower())
 sinEfecto = []
 # algunas voces (Sybil_N, Flashback_N) no estan en VO.fsb sino en este banco
-for n in set(re.findall(r'VO/([A-Za-z0-9_]+)', gui)):
+for n in set(re.findall(r'VO/([A-Za-z0-9_]+)', gui2)):
     for x in L:
         if x[6] == n: eventos['VO/' + n] = [n]; tareas.append((p, ini, x))
 for ev in efx:
@@ -88,7 +93,15 @@ for ev in efx:
     if ok: eventos[ev] = (['?'] if len(ok) > 1 else []) + [x[6] for x in ok]; tareas += [(p, ini, x) for x in ok]
     else: sinEfecto.append(ev)
 # combate: eventos cuyo nombre no se parece al de sus muestras; equivalencia a mano con la muestra mas parecida (APROXIMADO: sin las tablas internas de FMOD)
-ALIAS = {'SFX/Enemy Sounds/Monster/MonsterBeamAttack': ['MonsterBeamAttack%d' % i for i in range(1, 8)], 'SFX/Enemy Sounds/Monster/MonsterFire': ['MonsterBeamAttack_*'], 'SFX/Enemy Sounds/Monster/MonsterFireDetonate': ['MonsterBeamDetonation_*'],
+ALIAS = {**{'SFX/Player Sounds/Weapon_' + a: b for a, b in {      # las funciones de Red (funciones.cpp); Ping() y Purge() no tienen muestra con su nombre: equivalencia APROXIMADA
+             'Sidearm_FireAlt': ['TrackerFireTail'], 'Sidearm_Fire': ['TrackerFireTail'], 'Hook_Fire': ['HookFire'], 'Hook_Impact': ['HookOnHit'], 'Tracker_Fire': ['TrackerFire', 'TrackerFire2'], 'Charm_Charge': ['CharmCharge'], 'Charm_Fire': ['CharmFire'], 'Charm_Impact': ['CharmOnHit'],
+             'Heal_Charge': ['HealCharge'], 'Heal_FireAlt': ['HealFire', 'HealFire2'], 'Bomb_Charge': ['BombSummonCharge'], 'Bomb_Fire': ['BombSummon'], 'Bomb_Fuse': ['BombAboutToExplode'], 'Bomb_Detonate': ['BombExplode'], 'Orb_Charge': ['OrbCharge'], 'Orb_Fire': ['OrbFire'],
+             'Uppercut_Charge': ['UppercutCharge'], 'Uppercut_Fire3': ['UppercutFire3'], 'Might_Charge': ['MightCharge'], 'Might_Fire': ['MightFire'], 'Might_Detonate': ['MightExplode'], 'Summon_Charge': ['SummonCharge'], 'Summon_Fire': ['SummonCast']}.items()},
+         'SFX/Player Sounds/Vocalizations/Muse_Attack_Heavy': ['Muse_Attack_Heavy_*'], 'SFX/Player Sounds/FootstepsConcrete': ['FootstepsHard*'], 'SFX/Player Sounds/Weapon_Might_Fuse': ['MightAboutToExplode'], 'SFX/Player Sounds/FocusDisrupted': ['TurnDisrupted'],
+         'SFX/World Sounds/WindAmbienceFlying': ['GliderWhooshingAmbience_LP'], 'SFX/Motorcycle Sounds/GliderWhoosh': ['GliderWhooshingUp_*'], 'SFX/Enemy Sounds/VirusPlantDeath': ['VirusPlantPop_*'],
+         'SFX/World Sounds/CradleAmbience': ['CradleAmbient_LP'], 'SFX/World Sounds/CradleInteract': ['Cradle'], 'SFX/Enemy Sounds/EnemyDeathLarge': ['EnemyDeathExplo_*'], 'SFX/World Sounds/ToiletFlush2': ['Toilet'],
+         'SFX/Enemy Sounds/Monster/MonsterTailSlam': ['MonsterTailSlam_*'], 'SFX/OLD SOUNDS/SpearThrow': ['SpearThrow'],
+         'SFX/Enemy Sounds/Haunt/HauntDetonate': ['HauntExplode'], 'SFX/Enemy Sounds/Monster/MonsterBeamAttack': ['MonsterBeamAttack%d' % i for i in range(1, 8)], 'SFX/Enemy Sounds/Monster/MonsterFire': ['MonsterBeamAttack_*'], 'SFX/Enemy Sounds/Monster/MonsterFireDetonate': ['MonsterBeamDetonation_*'],
          'Music/Stingers/Stinger_Monster': ['MonsterStinger*'],
          'SFX/Enemy Sounds/Flusher/FlusherFire': ['FlusherAttack*'],
          'SFX/Enemy Sounds/Flusher/FlusherPetFire': ['FlusherAttack*'],
@@ -110,7 +123,7 @@ ALIAS = {'SFX/Enemy Sounds/Monster/MonsterBeamAttack': ['MonsterBeamAttack%d' % 
          'SFX/Player Sounds/Weapon_Heal_Charge': ['HealCharge'], 'SFX/Enemy Sounds/Priest/PriestHealingLoop': ['PriestHealing_LP'],
          'SFX/Player Sounds/CombatModeInitiatedAlt': ['CombatModeInitiated'], 'UI/ElbowPing2D': ['ElbowPing'], 'SFX/World Sounds/BirdFlutter': ['BirdFlap1', 'BirdFlap2', 'BirdFlap3'],
          'SFX/Motorcycle Sounds/MotorcycleAccelerate2': ['MotorcycleAccelerate'], 'SFX/Motorcycle Sounds/MotorcycleEnd3': ['MotorcycleEnd'], 'SFX/Motorcycle Sounds/MotorcycleSpeedBurst2': ['MotorcycleRevUp'],
-         'SFX/Motorcycle Sounds/MotorcycleArrival2': ['MotorcycleRevDown'], 'SFX/World Sounds/WindBlowing': ['Wind_BlowingLoop1'],
+         'SFX/Motorcycle Sounds/MotorcycleArrival2': ['MotorcycleRevDown'], 'SFX/World Sounds/WindBlowing': ['Wind_BlowingLoop1'], 'SFX/World Sounds/CountryAmbience2': ['CountryAmbience'],
          'SFX/Menu Sounds/PanelSlideIn': ['PanelSlide'], 'SFX/Player Sounds/Weapon_Slam_Charge': ['SlamCharge'], 'SFX/Player Sounds/Weapon_Slam_Fire2': ['SlamAttack'], 'SFX/Player Sounds/SlamHit': ['SlamAttackHit'],
          'SFX/Player Sounds/PlayerOnHit2': ['PlayerOnHit_A', 'PlayerOnHit_B', 'PlayerOnHit_C', 'PlayerOnHit_D', 'PlayerOnHit_E'],
          'SFX/Enemy Sounds/Suppressor/SuppressorAttackLoop': ['SuppressorAttack_LP'], 'SFX/Enemy Sounds/Suppressor/SuppressorDeath': ['EnemyDeathExplo_A', 'EnemyDeathExplo_B', 'EnemyDeathExplo_C'],
@@ -126,6 +139,11 @@ ALIAS = {'SFX/Enemy Sounds/Monster/MonsterBeamAttack': ['MonsterBeamAttack%d' % 
          # sin evento en los datos (APROXIMADO): el rebote de Bounce() y el critico de Mask()
          'SFX/Player Sounds/Weapon_Jumper_Ricco': ['JumperRicco_A', 'JumperRicco_B', 'JumperRicco_C'], 'SFX/Player Sounds/Weapon_Hide_BackStab': ['HideBackStab'],
          'SFX/Player Sounds/FocusMoveAlt': ['FocusMove'], 'SFX/Player Sounds/FocusUndoAlt': ['FocusUndo'], 'SFX/Player Sounds/FocusRecovery': ['FocusRecovering'], 'SFX/Player Sounds/FocusExecute': ['FocusExecute'],
+         **{'SFX/Player Sounds/Vocalizations/Farewell_Humming_0%d' % i: ['EndThemeHumming%d' % i] for i in range(1, 8)}, 'SFX/Player Sounds/Vocalizations/Muse_Emote_AngryBreathing2': ['Muse_Emote_AngryBreathing'],
+         # las de Royce (algunas, por equivalencia aproximada)
+         'SFX/Player Sounds/Weapon_Snipe_FireAlt': ['SnipeFire', 'SnipeFire2'], 'SFX/Player Sounds/Weapon_Orb_Charge': ['OrbCharge'], 'SFX/Player Sounds/Weapon_Orb_Fire': ['OrbFire'], 'SFX/Player Sounds/Weapon_Tracker_Fire': ['TrackerFire', 'TrackerFire2'],
+         'SFX/Player Sounds/Weapon_Bomb_Charge': ['BombSummonCharge'], 'SFX/Player Sounds/Weapon_Bomb_Fire': ['BombSummon'], 'SFX/Player Sounds/Weapon_Bomb_Fuse': ['BombAboutToExplode'], 'SFX/Player Sounds/Weapon_Bomb_Detonate': ['BombExplode'],
+         'SFX/Player Sounds/Chord': ['Chord%d' % i for i in range(1, 8)],
          'SFX/Player Sounds/Weapon_Snipe_Fire': ['SnipeFire', 'SnipeFire2'], 'SFX/Player Sounds/Weapon_Snipe_Charge': ['SnipeCharge'], 'SFX/Player Sounds/FocusReady': ['FocusReady']}
 for ev, ms in ALIAS.items():
     ok = [x for x in L if any(x[6] == m or (m[-1] == '*' and re.fullmatch(re.escape(m[:-1]) + r'[A-Z]?\d*', x[6])) for m in ms)]

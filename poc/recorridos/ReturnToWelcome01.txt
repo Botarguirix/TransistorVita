@@ -1,0 +1,16 @@
+usa 10090
+usa 10094
+ir 50048
+pelea EnemyR
+usa 10095
+ir 50105
+pelea EnemyC
+usa 1252
+usa 10096
+ir 40148
+usa 10097
+ir 40008
+pelea EnemyA
+usa 40442
+usa 40186
+espera 10

@@ -1,0 +1,5 @@
+espera 6
+usa 40011
+pelea EnemyA
+pelea EnemyB
+espera 60

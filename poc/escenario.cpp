@@ -62,17 +62,21 @@ static V2 camaraTope(V2 c, float dt) {           // la vista entera queda dentro
     V2 q{eje(c.x, tope.x0, tope.x1, VW / 2), eje(c.y, tope.y0, tope.y1, VH / 2)}; return {c.x + (q.x - c.x) * tope.k, c.y + (q.y - c.y) * tope.k};
 }
 // ---- brillo y color de la pantalla ---- (0,5 es lo normal: la opcion de brillo del juego a la mitad)
-struct Canal { float v, de, a, dur; double t0; }; static Canal pantalla[4] = {{.5f, .5f, .5f, 0, 0}, {1, 1, 1, 0, 0}, {1, 1, 1, 0, 0}, {1, 1, 1, 0, 0}};
+struct Canal { float v, de, a, dur; double t0; }; static Canal pantalla[6] = {{.5f, .5f, .5f, 0, 0}, {1, 1, 1, 0, 0}, {1, 1, 1, 0, 0}, {1, 1, 1, 0, 0}, {0, 0, 0, 0, 0}, {0, 0, 0, 0, 0}};      // 4 y 5: desenfoque radial, fuerza y distancia
 static int fPantalla(lua_State* l) { int k = (int)lua_tointeger(l, lua_upvalueindex(1)); float f = (float)campo(l, "Fraction", k ? 1 : .5), d = (float)campo(l, "Duration", 0);
     conRetraso(l, [k, f, d] { pantalla[k] = {pantalla[k].v, pantalla[k].v, f, d, relojG}; }); return 0; }
 static void pantallaPaso() {
     for (auto& c : pantalla) { float k = c.dur > 0 ? std::min(1.0, (relojG - c.t0) / c.dur) : 1; c.v = c.de + (c.a - c.de) * k; }
+    radial = std::max(0.f, pantalla[4].v * pantalla[5].v);
     for (int i = 0; i < 3; i++) brillo[i] = std::max(0.f, pantalla[0].v * 2 * pantalla[i + 1].v);
 }
 // ---- opciones y pequenas consultas ----
 static int fOpcion(lua_State* l) { lua_pushstring(l, "False"); return 1; }          // mando (ni raton ni tactil), sin modo demostracion
 static int fIsAlive(lua_State* l) { std::vector<int> r; objetivos(l, r); bool v = false; for (int c : r) v |= c < 0 ? redVida > 0 : sigueViva(c); lua_pushboolean(l, v); return 1; }
-static int fHasCard(lua_State* l) { lua_pushboolean(l, cartas.count(texto(l, "Name")) > 0); return 1; }
+static int fIsUnit(lua_State* l) { std::vector<int> r; objetivos(l, r); bool v = false; for (int c : r) v |= c < 0 || (c < (int)vivas.size() && vivas[c].tipo >= 0); lua_pushboolean(l, v); return 1; }      // un huevo no lo es: los refuerzos de Recursion salen al recogerlo
+static int fIsMoving(lua_State* l) { std::vector<int> r; objetivos(l, r); bool v = false; for (int c : r) v |= c < 0 ? redParada < .1f : c < (int)vivas.size() && vivas[c].anda; lua_pushboolean(l, v); return 1; }
+static bool esMia(const std::string& c);      // mejoras.cpp
+static int fHasCard(lua_State* l) { lua_pushboolean(l, esMia(texto(l, "Name"))); return 1; }
 static int fGetName(lua_State* l) { std::vector<int> r; junta(l, r, "Id", "Ids", nullptr, nullptr); if (r.empty() || r[0] < 0) lua_pushstring(l, r.empty() ? "" : "Player"); else lua_pushstring(l, cosas[r[0]].nombre.c_str()); return 1; }
 static int fGetAngle(lua_State* l) { std::vector<int> r; objetivos(l, r); float a = r.empty() || r[0] < 0 || r[0] >= (int)vivas.size() ? redAng : vivas[r[0]].ang; lua_pushnumber(l, a * 180 / 3.14159265); return 1; }
 static int fSetGoalAngle(lua_State* l) { std::vector<int> r; objetivos(l, r); float a = (float)campo(l, "Angle", 0) * 3.14159265f / 180; conRetraso(l, [r, a] { for (int c : r) if (c < 0) G.mirar = angulo(a); else if (esEspina(c)) cabezas[c].meta = a; else if (c < (int)vivas.size()) vivas[c].ang = a; }); return 0; }
@@ -88,14 +92,19 @@ static int fPauseMusic(lua_State* l) { conRetraso(l, [] { sMusVol = 0; }); retur
 static int fResumeMusic(lua_State* l) { conRetraso(l, [] { sMusVol = 1; }); return 0; }
 static int fSpawnUnit(lua_State* l) {
     std::string n = texto(l, "Name"), g = texto(l, "Group"); std::vector<int> d; junta(l, d, "DestinationId", "DestinationIds", "DestinationName", "DestinationNames");
+    if (uniTipoDe(n) < 0) { std::string m = delMapa(n); if (!m.empty()) n = m; }      // los refuerzos de la Recursion
     int t = uniTipoDe(n); if (t < 0) { pedidas["SpawnUnit " + n]++; lua_pushnumber(l, 0); return 1; }
     V2 p = d.empty() ? *G.red : lugar(d[rand() % d.size()]); p.x += campo(l, "OffsetX", 0); p.y += campo(l, "OffsetY", 0); { V2 e = empuje(p); p.x += e.x; p.y += e.y; }
     std::vector<std::string> gr; if (!g.empty()) gr.push_back(g); int c = nuevaCosa(n, gr, p.x, p.y, 1); if (c < 0) { lua_pushnumber(l, 0); return 1; }
     ponUnidad(c, t); Viva& w = vivas[c]; w.iaMira = w.iaAnda = w.iaAtaca = true; if (!uniTipos[t].nace.empty()) fxPon(uniTipos[t].nace, c, uniTipos[t].esc, uniTipos[t].oz);
     apunta("  combate: SpawnUnit %s (%u)\n", n.c_str(), cosas[c].id); lua_pushnumber(l, cosas[c].id); disparaSpawn(c); return 1;
 }
-// funciones puestas en una ranura (0-3: los cuatro botones; las demas ranuras aun no existen en el port)
-static int fGetCardsInSlot(lua_State* l) { int s = (int)campo(l, "Slot", -1); lua_newtable(l); if (s >= 0 && s < 4 && cartas.count(mano[s])) { lua_pushstring(l, mano[s].c_str()); lua_rawseti(l, -2, 1); } return 1; }
+static void vuelveUni(int c) {
+    int t = vivas[c].tipo; if (t < 0 || uniViva(c)) return; vivas[c] = Viva(); iaEst.erase(c); estados.erase(c); ponUnidad(c, t); cosas[c].activa = true; Viva& w = vivas[c]; w.iaMira = w.iaAnda = w.iaAtaca = true; if (!uniTipos[t].nace.empty()) fxPon(uniTipos[t].nace, c, uniTipos[t].esc, uniTipos[t].oz); apunta("  combate: vuelve %s (%u)\n", cosas[c].nombre.c_str(), cosas[c].id); disparaSpawn(c);
+}
+// funciones puestas en una ranura (0-3: los cuatro botones con sus mejoras; 4-7: las pasivas)
+static int fGetCardsInSlot(lua_State* l) { int s = (int)campo(l, "Slot", -1); lua_newtable(l); int n = 0; auto pon = [&](const std::string& c) { if (!c.empty()) { lua_pushstring(l, c.c_str()); lua_rawseti(l, -2, ++n); } };
+    if (s >= 0 && s < 4 && cartas.count(mano[s])) { pon(mano[s]); pon(mej[s][0]); pon(mej[s][1]); } else if (s >= 4 && s < 8) pon(pasivas[s - 4]); return 1; }
 // ---- disparadores ----
 static bool dentroZona(const Zona& z, V2 p) {     // con dos puntos, un rectangulo
     if (z.p.size() == 2) return p.x >= std::min(z.p[0].x, z.p[1].x) && p.x <= std::max(z.p[0].x, z.p[1].x) && p.y >= std::min(z.p[0].y, z.p[1].y) && p.y <= std::max(z.p[0].y, z.p[1].y);
@@ -150,7 +159,7 @@ static void escenarioPaso(float dt) {
         if (it->first < 0) redTemblor = s; else { int d = cosas[it->first].dib; if (d >= 0) { obs[d].x += s.x - t.puesto.x; obs[d].y += s.y - t.puesto.y; } } t.puesto = s;
         if (fin) it = temblores.erase(it); else ++it; }
     for (size_t i = 0; i < bombas.size(); i++) if ((bombas[i].falta -= dt) <= 0) { V2 o = bombas[i].p; bombas.erase(bombas.begin() + i); i--; bombasG++; fxPonEn("LoadBombDetonate", o.x, o.y); suenaEn("SFX/Player Sounds/Weapon_Bomb_Detonate", o.x, o.y); int n = 0;
-        for (int c = 0; c < (int)vivas.size(); c++) { if (!blanco(c) && !obsViva(c)) continue; V2 z = dondeDa(c); float dx = z.x - o.x, dy = (z.y - o.y) / BOMBA_RADIOY; if (dx * dx + dy * dy > BOMBA_RADIO * BOMBA_RADIO) continue; n++; golpe(c, BOMBA_DANO * (obsViva(c) ? BOMBA_OBS : 1), false, "BombExplode"); }
+        PARA_VIVOS(int, c) { if (!blanco(c) && !obsViva(c)) continue; V2 z = dondeDa(c); float dx = z.x - o.x, dy = (z.y - o.y) / BOMBA_RADIOY; if (dx * dx + dy * dy > BOMBA_RADIO * BOMBA_RADIO) continue; n++; golpe(c, BOMBA_DANO * (obsViva(c) ? BOMBA_OBS : 1), false, "BombExplode"); }
         apunta("  combate: estalla una bomba: %d alcanzados\n", n); }
     pantallaPaso(); entraPaso();
 }
@@ -167,6 +176,20 @@ static int fGetAnimationName(lua_State* l) { lua_pushstring(l, redAnim.c_str());
 static int fGetAmbientLightColor(lua_State* l) { lua_newtable(l); const char* n[] = {"R", "G", "B"}; for (int i = 0; i < 3; i++) { lua_pushnumber(l, amb[i] * 255); lua_setfield(l, -2, n[i]); } lua_pushnumber(l, 255); lua_setfield(l, -2, "A"); return 1; }
 static int fGetMusicName(lua_State* l) { lua_pushstring(l, musNombre.empty() ? "InvalidCue" : musNombre.c_str()); return 1; }
 static int nadaR(lua_State*) { return 0; }
+// SetAmbientLightColor, SetLightColor, SetLightRadius: la luz de cada esquina esta calculada de antemano; al cambiar, se rehace a trozos (escena.cpp, reilumina)
+static int fSetAmbientLightColor(lua_State* l) {
+    float c[4]; leeColor(l, c); lua_getfield(l, 1, "Color"); if (lua_istable(l, -1)) { const char* n[] = {"R", "G", "B"}; for (int i = 0; i < 3; i++) { lua_getfield(l, -1, n[i]); if (lua_isnumber(l, -1)) c[i] = (float)lua_tonumber(l, -1) / 255; lua_pop(l, 1); } } lua_pop(l, 1);
+    float k = (float)campo(l, "Intensity", 1); std::array<float, 3> a{c[0] * k, c[1] * k, c[2] * k}; conRetraso(l, [a] { bool otra = false; for (int i = 0; i < 3; i++) { otra |= fabsf(amb[i] - a[i]) > .004f; amb[i] = a[i]; } if (otra) reiluminaPide(); }); return 0;
+}
+static int fSetLight(lua_State* l) {
+    bool radio = lua_toboolean(l, lua_upvalueindex(1)); std::vector<int> r; objetivos(l, r); float c[4]; bool hay = leeColor(l, c); float k = (float)campo(l, "Intensity", 1), R = (float)campo(l, "Radius", 0);
+    conRetraso(l, [=] { for (int q : r) if (q >= 0) for (auto& u : luces) if (fabsf(u.x - cosas[q].x) < 2 && fabsf(u.y - cosas[q].y * 2) < 4) { if (radio) u.r = std::max(1.f, R); else for (int i = 0; i < 3; i++) u.c[i] = (hay ? c[i] : 1) * k; reiluminaPide(); } }); return 0;
+}
+// SetDrawLayer: cambia de capa sin moverse de sitio
+static int fSetDrawLayer(lua_State* l) {
+    static const char* N[] = {"BACKGROUND", "BACKGROUND_HIGH", "SUBTERRAIN", "TERRAIN", "DECAL", "DECAL_HIGH", "GROUND", "FLYING", "OVERLAY", "SUBTITLES", "CUSTOM"}; std::string n = texto(l, "Layer"); int k = -1; for (int i = 0; i < 11; i++) if (n == N[i]) k = i;
+    std::vector<int> r; objetivos(l, r); if (k < 0) return 0; conRetraso(l, [r, k] { for (int c : r) { if (c < 0) redCapa = k; else if (cosas[c].dib >= 0) cambiaCapa(cosas[c].dib, k); } }); return 0;
+}
 // ---- altura, blancos y vida de un jefe; andar en una sola direccion; carril de la camara; velocidad del mundo ---- (Monster01)
 static int fGetZ(lua_State* l) { std::vector<int> r; objetivos(l, r); float z = 0; for (int c : r) if (c >= 0 && c < (int)vivas.size()) z = vivas[c].z; lua_pushnumber(l, z); return 1; }
 static int fAdjustZ(lua_State* l) { std::vector<int> r; objetivos(l, r); float d = (float)campo(l, "Distance", 0), q = (float)campo(l, "Duration", 0); conRetraso(l, [r, d, q] { for (int c : r) if (c >= 0 && sueltas.count(c)) { auto& z = sueltas[c].z; z.va(z.a + d, q); } else if (c >= 0 && c < (int)vivas.size()) vivas[c].z += d; }); return 0; }
@@ -174,9 +197,14 @@ static int fGravedad(lua_State* l) { bool si = lua_toboolean(l, lua_upvalueindex
 static int fSetUntargetable(lua_State* l) { std::vector<int> r; objetivos(l, r); conRetraso(l, [r] { for (int c : r) if (c >= 0) sinBlanco.insert(c); }); return 0; }
 static int fSetLifeProperty(lua_State* l) {
     std::string n = texto(l, "Name"); float v = (float)campo(l, "Value", 0); std::vector<int> r; junta(l, r, "DestinationId", "DestinationIds", "DestinationName", "DestinationNames");
+    bool red = std::find_if(r.begin(), r.end(), [](int c) { return c < 0; }) != r.end();
+    if (red && n == "Health" && v > 0) { conRetraso(l, [v] { RED_VIDA = v; redVida = std::min(redVida, v); }); return 0; }      // 1000 en el duelo con Royce
+    if (red && n == "LastStandHealth") { conRetraso(l, [v] { redAliento = v; }); return 0; }
+    if (n == "Health" && v > 0) { conRetraso(l, [r, v] { for (int c : r) if (c >= 0 && uniViva(c)) { vivas[c].vida = v; ryPonVida(c, v); } }); return 0; }
+    if (n == "RespawnTimeMin" || n == "RespawnTimeMax") { bool mx = n == "RespawnTimeMax"; conRetraso(l, [r, v, mx] { for (int c : r) if (c >= 0) (mx ? vuelven[c].second : vuelven[c].first) = v; }); return 0; }
     if (n != "LastStandHealth") { pedidas["SetLifeProperty " + n]++; return 0; } conRetraso(l, [r, v] { for (int c : r) if (c >= 0 && esEspina(c)) cabezas[c].alto = v; }); return 0;
 }
-static int fRemoveRespawns(lua_State* l) { std::vector<int> r; objetivos(l, r); conRetraso(l, [r] { for (int c : r) if (c >= 0 && c < (int)vivas.size()) vivas[c].renace = -1; }); return 0; }
+static int fRemoveRespawns(lua_State* l) { std::vector<int> r; objetivos(l, r); conRetraso(l, [r] { for (int c : r) vuelven.erase(c); for (int c : r) if (c >= 0 && c < (int)vivas.size()) vivas[c].renace = -1; }); return 0; }
 static int fLockMovement(lua_State* l) { std::vector<int> r; objetivos(l, r); float a = (float)campo(l, "Angle", 0) * 3.14159265f / 180; conRetraso(l, [r, a] { for (int c : r) if (c < 0) { G.conEje = true; G.eje = a; } }); return 0; }
 static int fUnlockMovement(lua_State* l) { std::vector<int> r; objetivos(l, r); conRetraso(l, [r] { for (int c : r) if (c < 0) G.conEje = false; }); return 0; }
 // SetCameraRail: la camara va por el segmento entre dos puntos, a la altura de Red. Solo se usa con LockMovement (vista de lado de Monster01): en los demas mapas
@@ -194,11 +222,12 @@ static int fSimulacion(lua_State* l) { float f = (float)campo(l, "Fraction", 1),
 static float simulacion(float dt) { if (simDur > 0) { simT += dt; float k = std::min(1.f, simT / simDur); simVel = simDe + (simA - simDe) * k; if (k >= 1) simDur = 0; } return dt * simVel; }
 static void registraEscenario(lua_State* l) {
     static const luaL_Reg f[] = {{"WrapThing", fWrapThing}, {"KillWrapping", fKillWrapping}, {"Attach", fAttach}, {"Unattach", fUnattach}, {"Shake", fShake}, {"SetScale", fSetScale}, {"Stop", fStop}, {"Halt", fStop}, {"Move", fMove2},
-        {"SetCameraClamp", fSetCameraClamp}, {"ClearCameraClamp", fClearCameraClamp}, {"GetConfigOptionValue", fOpcion}, {"IsAlive", fIsAlive}, {"HasCard", fHasCard}, {"GetCardsInSlot", fGetCardsInSlot}, {"GetName", fGetName}, {"GetAngle", fGetAngle},
+        {"SetCameraClamp", fSetCameraClamp}, {"ClearCameraClamp", fClearCameraClamp}, {"GetConfigOptionValue", fOpcion}, {"IsAlive", fIsAlive}, {"IsUnit", fIsUnit}, {"IsMoving", fIsMoving}, {"HasCard", fHasCard}, {"GetCardsInSlot", fGetCardsInSlot}, {"GetName", fGetName}, {"GetAngle", fGetAngle},
         {"SetGoalAngle", fSetGoalAngle}, {"IncrementCounter", fIncrementCounter}, {"SetObstacleProperty", fSetObstacleProperty}, {"IsInvulnerable", fIsInvulnerable}, {"PauseMusic", fPauseMusic}, {"ResumeMusic", fResumeMusic}, {"SpawnUnit", fSpawnUnit},
         {"GetClosestUnitOfType", fGetClosestUnitOfType}, {"IsIdle", fIsIdle}, {"CanAttack", fCanAttack}, {"GetAnimationName", fGetAnimationName}, {"GetMusicName", fGetMusicName}, {"GetAmbientLightColor", fGetAmbientLightColor}, {"GetZLocation", fGetZ}, {"AdjustZLocation", fAdjustZ}, {"SetUntargetable", fSetUntargetable}, {"SetLifeProperty", fSetLifeProperty}, {"RemoveRespawns", fRemoveRespawns}, {"LockMovement", fLockMovement}, {"UnlockMovement", fUnlockMovement},
-        {"SetCameraRail", fSetCameraRail}, {"ClearCameraRail", fClearCameraRail}, {"AdjustSimulationSpeed", fSimulacion}, {"HideConnectedPaths", nadaR}, {"ShowConnectedPaths", nadaR}, {"UnlockAchievement", nadaR}, {"CreateMeteringEntry", nadaR}, {"LoadPackages", nadaR}, {"UnloadPackages", nadaR}, {"PreloadMap", nadaR}, {nullptr, nullptr}};
+        {"SetCameraRail", fSetCameraRail}, {"ClearCameraRail", fClearCameraRail}, {"AdjustSimulationSpeed", fSimulacion}, {"HideConnectedPaths", nadaR}, {"SetAmbientLightColor", fSetAmbientLightColor}, {"SetDrawLayer", fSetDrawLayer}, {"SetConfigOption", nadaR}, {"SetSwordMaskObstacle", nadaR}, {"SetAudioEffectState", nadaR}, {"ClearUpgrades", nadaR}, {"ApplyPersonalUpgrades", nadaR}, {"DiscardHand", nadaR}, {"ShowConnectedPaths", nadaR}, {"UnlockAchievement", nadaR}, {"CreateMeteringEntry", nadaR}, {"LoadPackages", nadaR}, {"UnloadPackages", nadaR}, {"PreloadMap", nadaR}, {nullptr, nullptr}};
     for (auto* r = f; r->name; r++) lua_register(l, r->name, r->func);
     for (int k = 0; k < 2; k++) { lua_pushboolean(l, k); lua_pushcclosure(l, fGravedad, 1); lua_setglobal(l, k ? "ObeyGravity" : "IgnoreGravity"); }
-    const char* n[4] = {"AdjustBrightness", "AdjustRed", "AdjustGreen", "AdjustBlue"}; for (int k = 0; k < 4; k++) { lua_pushinteger(l, k); lua_pushcclosure(l, fPantalla, 1); lua_setglobal(l, n[k]); }
+    for (int k = 0; k < 2; k++) { lua_pushboolean(l, k); lua_pushcclosure(l, fSetLight, 1); lua_setglobal(l, k ? "SetLightRadius" : "SetLightColor"); }
+    const char* n[6] = {"AdjustBrightness", "AdjustRed", "AdjustGreen", "AdjustBlue", "AdjustRadialBlurStrength", "AdjustRadialBlurDistance"}; for (int k = 0; k < 6; k++) { lua_pushinteger(l, k); lua_pushcclosure(l, fPantalla, 1); lua_setglobal(l, n[k]); }
 }

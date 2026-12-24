@@ -83,12 +83,16 @@ static int fGetDisplayName(lua_State* l) {
         std::string val = lua_isstring(l, -1) ? lua_tostring(l, -1) : ""; lua_pop(l, 1); std::string k = "{" + std::to_string(i - 1) + "}"; for (size_t q; (q = s.find(k)) != std::string::npos; ) s.replace(q, k.size(), val); } lua_pop(l, 1); }
     lua_pushstring(l, s.c_str()); return 1;
 }
+static void guardaFin();      // partida.cpp
+// Save: el port guarda al cambiar de mapa; aqui solo hace falta en el epilogo, que es el ultimo (los creditos ya vistos)
+static int fSave(lua_State*) { if (mapaActual == "Farewell01") guardaFin(); return 0; }
+static int fGetInactiveThings(lua_State* l); static int fSwapName(lua_State* l); static std::string delMapa(const std::string& n);      // limites.cpp
 static int fRandomFloat(lua_State* l) { double a = lua_tonumber(l, 1), b = lua_tonumber(l, 2); lua_pushnumber(l, a + (b - a) * (rand() / (double)RAND_MAX)); return 1; }
 static int fGetDebugChoice(lua_State* l) { lua_pushnumber(l, -1); return 1; }          // -1: sin votos forzados (GatherStatsData usa los DefaultCounts)
 static int fHaveGlobalStats(lua_State* l) { lua_pushboolean(l, 0); return 1; }        // sin estadisticas en linea
 static int fGetConfigOptionValue(lua_State* l) { std::string n = texto(l, "Name"); if (n == "UseMouse") lua_pushstring(l, "False"); else lua_pushnumber(l, 0); return 1; }
 static void registraTerminal(lua_State* l) {
-    static const luaL_Reg f[] = {{"OpenMenu", fOpenMenu}, {"ExitMenu", fExitMenu}, {"CloseMenu", fExitMenu}, {"SetMenuOptions", fSetMenuOptions}, {"GetDisplayName", fGetDisplayName},
+    static const luaL_Reg f[] = {{"OpenMenu", fOpenMenu}, {"ExitMenu", fExitMenu}, {"CloseMenu", fExitMenu}, {"SetMenuOptions", fSetMenuOptions}, {"GetDisplayName", fGetDisplayName}, {"GetInactiveThings", fGetInactiveThings}, {"SwapName", fSwapName},
         {"RandomFloat", fRandomFloat}, {"GetDebugChoice", fGetDebugChoice}, {"HaveGlobalStats", fHaveGlobalStats}, {"GetConfigOptionValue", fGetConfigOptionValue}, {nullptr, nullptr}};
     for (auto* r = f; r->name; r++) lua_register(l, r->name, r->func);
     registraMejora(l);

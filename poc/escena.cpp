@@ -49,6 +49,13 @@ static float bloomAj[5] = {.65f, 1.25f, 1, 1, 1};    // umbral, intensidad bloom
 static const char* fsT = "precision mediump float; varying vec2 vUV; uniform sampler2D tex; uniform vec4 uVelo; uniform vec4 uBri; void main() { gl_FragColor = vec4(mix(texture2D(tex, vUV).rgb * uBri.rgb, uVelo.rgb, uVelo.a), 1.0); }";
 static void (*alCapturar)() = nullptr;      // pruebas en Vita3K y consola (partida.cpp)
 static float brillo[4] = {1, 1, 1, 1};      // AdjustBrightness y AdjustRed/Green/Blue (escenario.cpp)
+// desenfoque radial (AdjustRadialBlurStrength/Distance): el mismo sombreador final con cinco lecturas hacia el centro. Solo mientras dura; cuanto se separan es APROXIMADO
+static float radial = 0; static GLuint pR = 0; static GLuint programa(const char* v, const char* f);
+static void preparaRadial() {
+    std::string s = fsC, a = "vec3 o = texture2D(base, vUV).rgb;"; size_t i = s.find(a); if (i == std::string::npos) return;
+    s.replace(i, a.size(), "vec2 r = (vec2(0.5, 0.5) - vUV) * uRad; vec3 o = (texture2D(base, vUV).rgb + texture2D(base, vUV + r).rgb + texture2D(base, vUV + r * 2.0).rgb + texture2D(base, vUV + r * 3.0).rgb + texture2D(base, vUV + r * 4.0).rgb) * 0.2;");
+    i = s.find("uniform vec4 uBri;"); s.insert(i, "uniform float uRad; "); pR = programa(vsC, s.c_str());
+}
 static float velo[4] = {0, 0, 0, 0};       // color que tapa la pantalla y cuanto (lo cambian los guiones)
 
 static GLuint programa(const char* v, const char* f) {
@@ -101,6 +108,25 @@ static uint32_t ilumina(const Ob& o, float dx, float dy) {
     }
     uint32_t r = 0; for (int i = 0; i < 3; i++) r |= (uint32_t)std::min(255.f, s[i] * o.col[i] * 127.5f) << (8 * i);
     return r | (uint32_t)(o.col[3] * 255) << 24;
+}
+// rehacer la luz calculada cuando un guion cambia la del mapa: unas 2500 esquinas por fotograma
+static size_t reilumI = 0; static bool reilumVa = false, reilumOtra = false;
+static void reiluminaPide() { if (reilumVa) reilumOtra = true; else { reilumVa = true; reilumI = 0; } }
+static void reilumina() {
+    for (int n = 0; reilumVa && n < 2500;) {
+        if (reilumI >= obs.size()) { reilumI = 0; reilumVa = reilumOtra; reilumOtra = false; break; }
+        const Ob& o = obs[reilumI]; for (const Malla* m : {&entera[reilumI], &opaca[reilumI]}) if (m->nx) for (int k = 0; k < (m->nx + 1) * (m->ny + 1); k++, n++) { VE& v = ve[m->ini + k]; v.c = ilumina(o, v.dx, v.dy); }
+        reilumI++; n++;
+    }
+}
+// SetDrawLayer: el indice es el orden de dibujo; los que cambian de capa llevan su propio puesto
+static std::unordered_map<int, float> puesto; static int redCapa = 6;
+static float ordenDe(int i) { if (!puesto.empty()) { auto it = puesto.find(i); if (it != puesto.end()) return it->second; } return (float)i; }
+static int capaOrden(int c) { return c == 3 ? -1 : c; }
+static void cambiaCapa(int i, int c) {
+    if (i < 0 || i >= (int)capas.size() || capas[i] == c) return; capas[i] = (uint8_t)c; size_t j = 0;
+    for (; j < obs.size(); j++) { if ((int)j == i || puesto.count((int)j)) continue; int d = capaOrden(capas[j]), e = capaOrden(c); if (d > e || (d == e && c == 6 && obs[j].pad > obs[i].pad)) break; }
+    puesto[i] = (float)j - .5f + 1e-3f * (puesto.size() % 400);
 }
 static Malla teje(const Ob& o, float a0, float b0, float a1, float b1) {
     float w = hypotf(o.e[2] - o.e[0], o.e[3] - o.e[1]) * (a1 - a0), h = hypotf(o.e[4] - o.e[0], o.e[5] - o.e[1]) * (b1 - b0);
@@ -169,6 +195,7 @@ static void sueltaCelda(int d) {
     if (obs[d].par != 1) return; for (auto& c : celdas) c.second.erase(std::remove(c.second.begin(), c.second.end(), d), c.second.end()); lejanos.push_back(d);
 }
 static float VW = 1920, VH = 1088;
+static void (*capaMundo)(const std::function<float(float, float)>& z) = nullptr;      // las unidades, dentro de la escena: z(x, y del pie) da su profundidad
 static void (*capaUI)() = nullptr;      // interfaz encima de todo (la pone juego.cpp)
 static void vista(float w) { VW = w; VH = w * 544 / 960; }
 static GLuint pS, pP[5], pB, pC, pT; static GLint uL[5], uD, uU;
@@ -230,13 +257,14 @@ static void dibuja(float cx, float cy, int modo, Tiempos& r) {
         auto it = celdas.find(cel(a, b)); if (it == celdas.end()) continue;
         for (int i : it->second) if (marca[i] != sello) { marca[i] = sello; if (!oculto[i] && !fijo[i] && opac[i] > 0 && cam.toca(lim[i])) vis.push_back(i); }
     }
-    for (int i : lejanos) { Rect q = lim[i]; const Ob& o = obs[i]; q.x += (int)((o.x - cx) / o.par - (o.x - cx)); q.y += (int)((o.y - cy) / o.par - (o.y - cy)); bool toca = cam.toca(q); if (!toca && !repite.empty()) { auto it = repite.find(i); if (it != repite.end()) { q.x += (int)(it->second.x / o.par); q.y += (int)(it->second.y / o.par); toca = cam.toca(q); } } if (!oculto[i] && !fijo[i] && opac[i] > 0 && toca) vis.push_back(i); }
-    std::sort(vis.begin(), vis.end());      // el indice ya es el orden de dibujo
+    for (int i : lejanos) { if (oculto[i] || fijo[i] || opac[i] <= 0) continue; Rect q = lim[i]; const Ob& o = obs[i]; q.x += (int)((o.x - cx) / o.par - (o.x - cx)); q.y += (int)((o.y - cy) / o.par - (o.y - cy)); bool toca = cam.toca(q); if (!toca && !repite.empty()) { auto it = repite.find(i); if (it != repite.end()) { q.x += (int)(it->second.x / o.par); q.y += (int)(it->second.y / o.par); toca = cam.toca(q); } } if (toca) vis.push_back(i); }
+    if (puesto.empty()) std::sort(vis.begin(), vis.end()); else { static std::vector<std::pair<float, int>> po; po.clear(); for (int i : vis) po.push_back({ordenDe(i), i}); std::sort(po.begin(), po.end()); for (size_t k = 0; k < po.size(); k++) vis[k] = po[k].second; }      // el indice ya es el orden de dibujo
     for (int pj = 1; pj <= 2; pj++) {       // Red (-1) y su fantasma (-2) entran donde les toca: capa, luego altura (y del poligono), luego x
         const Pj& red = pj == 1 ? ::red : fantasma; if (!red.on) continue;
-        auto antes = [&](int i) { if (i < 0) return true; int c = capas[i] == 3 ? -1 : capas[i]; if (c != 6) return c < 6; const Ob& o = obs[i]; return o.pad < red.alto || (o.pad == red.alto && o.x <= red.x); };
+        auto antes = [&](int i) { if (i < 0) return true; int c = capas[i] == 3 ? -1 : capas[i]; if (c != redCapa || c != 6) return c < redCapa; const Ob& o = obs[i]; return o.pad < red.alto || (o.pad == red.alto && o.x <= red.x); };
         vis.insert(std::partition_point(vis.begin(), vis.end(), antes), -pj);
     }
+    size_t nMundo = vis.size();
     for (size_t i = 0; i < fijo.size(); i++) if (fijo[i] && !oculto[i] && opac[i] > 0) vis.push_back(i);   // lo fijo a la pantalla, encima de todo
     uint64_t t1 = us();
     int n = vis.size(); sv.clear(); spv.clear(); si.clear(); lot.clear(); float dz = 1.8f / (n + 2);
@@ -282,6 +310,10 @@ static void dibuja(float cx, float cy, int modo, Tiempos& r) {
         glDisableVertexAttribArray(3); glDisableVertexAttribArray(4);
         if (sv.size()) formatoS();
     } else envia(corte, finEsc);
+    if (capaMundo) { capaMundo([&](float x, float y) {      // mismo sitio que tendria Red con ese pie: tapan solo las partes opacas de lo que queda delante
+            auto antes = [&](int i) { if (i < 0) return (i == -1 ? ::red : fantasma).alto <= y; int c = capas[i] == 3 ? -1 : capas[i]; if (c != 6) return c < 6; const Ob& o = obs[i]; return o.pad < y || (o.pad == y && o.x <= x); };
+            size_t k = std::partition_point(vis.begin(), vis.begin() + nMundo, antes) - vis.begin(); return .9f - dz * (k + .5f); });
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, bufI); if (sv.size()) { glBindBuffer(GL_ARRAY_BUFFER, bufV); formatoS(); } glEnable(GL_BLEND); glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA); }
     glDisable(GL_DEPTH_TEST);
     envia(finEsc, lot.size());
     glDisable(GL_BLEND); glDisableVertexAttribArray(2); glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
@@ -291,7 +323,7 @@ static void dibuja(float cx, float cy, int modo, Tiempos& r) {
         glBindFramebuffer(GL_FRAMEBUFFER, fb[2]); glBindTexture(GL_TEXTURE_2D, ft[1]); glUniform2f(uD, 0, 2.f / RH * 1.5f); glUniform1f(uU, 0); pleno();
     }
     glBindFramebuffer(GL_FRAMEBUFFER, 0); glViewport(0, 0, 960, 544);
-    if (modo & BLOOM) { glUseProgram(pC); glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, ft[0]); glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, ft[2]); }
+    if (modo & BLOOM) { bool conR = pR && radial > .02f; glUseProgram(conR ? pR : pC); if (conR) glUniform1f(glGetUniformLocation(pR, "uRad"), std::min(.03f, .008f * radial)); glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, ft[0]); glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, ft[2]); }
     else { glUseProgram(pT); glBindTexture(GL_TEXTURE_2D, ft[0]); }
     { GLint pr; glGetIntegerv(GL_CURRENT_PROGRAM, &pr); glUniform4fv(glGetUniformLocation(pr, "uVelo"), 1, velo); glUniform4fv(glGetUniformLocation(pr, "uBri"), 1, brillo); if (modo & BLOOM) glUniform4fv(glGetUniformLocation(pr, "uBl"), 1, bloomAj + 1); }
     pleno(); glEnableVertexAttribArray(2);

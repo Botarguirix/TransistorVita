@@ -11,7 +11,8 @@
 enum { F_NADA, F_PLANEA, F_EJECUTA, F_RECUPERA };
 static const char* NOM_FASE[] = {"NONE", "PLANNING", "EXECUTING", "RECOVERING"};
 static int fase = F_NADA;
-static const float BARRA_MAX = 100, COSTE_PIXEL = .05625f, COSTE_CRASH = 20, REGEN = 30, RETRASO_REGEN = 1.5f, MUNDO_EJ = .15f, RED_EJ = 40;   // PlayerUnits.xml, PlayerWeapons.xml
+static const float COSTE_PIXEL0 = .05625f; static float BARRA_MAX = 100, COSTE_PIXEL = COSTE_PIXEL0, COSTE_CRASH = 20, REGEN = 30;      // cambian con las mejoras
+static const float RETRASO_REGEN = 1.5f, MUNDO_EJ = .15f, ATAQUE_EJ = .03f, RED_EJ = 40;   // PlayerUnits.xml, PlayerWeapons.xml
 static float barra = BARRA_MAX, esperaRecarga = 0;
 static bool focoSi = true;                         // EnableFocus / DisableFocus
 static std::set<std::string> controlNo;            // ToggleControl: los apagados (Focus, Undo, UndoAlt, Attack1...)
@@ -31,7 +32,7 @@ static void escondePlan(bool si) {
 }
 static bool controlSi(const char* n) { return !controlNo.count(n); }
 static void cambiaFase(int f) {
-    int antes = fase; fase = f; nota("  > Turn(): %s -> %s (barra %.0f)\n", NOM_FASE[antes], NOM_FASE[f], barra);
+    int antes = fase; fase = f; nota("  > Turn(): %s -> %s (barra %.0f) [%.2f]\n", NOM_FASE[antes], NOM_FASE[f], barra, relojG);
     if (f == F_PLANEA) escondePlan(true); else if (antes == F_PLANEA) escondePlan(false);
     argAtaques = (int)std::count_if(plan.begin(), plan.end(), [](const PasoPlan& q) { return q.arma >= 0; });
     if (f == F_PLANEA) disparaTipo("OnFocusBegin");
@@ -40,22 +41,24 @@ static void cambiaFase(int f) {
     else if (f == F_NADA && antes == F_RECUPERA) disparaTipo("OnFocusRecovered");
 }
 static bool pideTurn = false;                      // ToggleFocus (guion) o el ultimo aliento: lo hace el bucle del juego (necesita la posicion de Red)
+static float redAliento = 1;                       // LastStandHealth de Red (SetLifeProperty): a 0 en el duelo con Royce, sin ultimo aliento
 static int aliento(float antes) {                   // 1: se queda en 1 y Turn() solo; 2: se queda en 1 (Limiter_NoAutoFocus); 0: nada
-    if (fase != F_NADA || !focoSi || !banderas["PlayerArmed"]) return 0;
+    if (redAliento <= 0 || royceTurno || fase != F_NADA || !focoSi || !banderas["PlayerArmed"]) return 0;
     if (contadores["Limiter_NoAutoFocus"] <= 0) { pideTurn = true; return 1; }
     return antes > 1 ? 2 : 0;
 }
-static bool puedeTurn() { return fase == F_NADA && focoSi && controlSi("Focus") && barra >= BARRA_MAX && banderas["PlayerArmed"]; }
+static bool puedeTurn() { return fase == F_NADA && !royceTurno && focoSi && controlSi("Focus") && barra >= BARRA_MAX && banderas["PlayerArmed"]; }
 static float gastado() { return barraIni - barra; }
 static void planPunto(V2 q) { plan.push_back({q, gastado(), -1, 0, 0}); }
 static void avisaVacia() { if (barra <= 0 && !avisadaVacia) { avisadaVacia = true; disparaTipo("OnStaminaEmpty"); } }
+static void pasTurn();      // mejoras.cpp
 // R: empezar a planear (Red se queda en redFija) o ejecutar lo planeado
 static void turnoEmpieza(V2 p, float ang) {
     cambiaFase(F_PLANEA); turnos++; redFija = p; angFija = ang; barraIni = barra; plan.clear(); planPunto(p); avisadaVacia = false;
     sonidoToca("SFX/Player Sounds/FocusBegin", C_EFECTO, false);
 }
 static float ceboT = 0;
-static void turnoEjecuta() { hayCebo = true; cebo = redFija; ceboT = 0; cambiaFase(F_EJECUTA); sonidoToca("SFX/Player Sounds/FocusExecute", C_EFECTO, false); ejSig = 0; }
+static void turnoEjecuta() { pasTurn(); hayCebo = true; cebo = redFija; ceboT = 0; cambiaFase(F_EJECUTA); sonidoToca("SFX/Player Sounds/FocusExecute", C_EFECTO, false); ejSig = 0; }
 // el fantasma se ha movido de a a b este fotograma: gasta barra y anota el punto
 static void turnoAnda(V2 a, V2 b) {
     float d = hypotf(b.x - a.x, b.y - a.y); if (d < .01f) return;
@@ -65,7 +68,7 @@ static void turnoAnda(V2 a, V2 b) {
 static void turnoSalta(V2 q) { planPunto(q); }
 // cuanto puede andar el fantasma este fotograma (sin barra no se mueve)
 static float turnoLimite() { return barra > 0 ? barra / COSTE_PIXEL : 0; }
-static const char* ARMA_T[] = {"Slam", "Snipe", "ClusterbombGP", "Blink", "Jumper", "Hide", "Use"}, *CONTROL_T[] = {"Attack1", "Attack2", "Attack3", "Attack4"};
+static const char* ARMA_T[] = {"Slam", "Snipe", "ClusterbombGP", "Blink", "Jumper", "Hide", "Use", "Sidearm", "Hook", "Tracker", "Charm", "Heal", "Bomb", "Orb", "Uppercut", "Might", "Summon"}, *CONTROL_T[] = {"Attack1", "Attack2", "Attack3", "Attack4"};
 static bool turnoAtaca(V2 p, float ang, int arma, float coste = -1) {          // una funcion al planear: la anota como accion
     if (coste < 0) coste = arma ? BREACH_COSTE : COSTE_CRASH;
     int ran = ranuraDe(ARMA_T[arma]);      // el control es el de la ranura que lleva la funcion
@@ -92,6 +95,8 @@ static bool turnoDeshace(V2& p) {                   // L
 // barra ya gastada por lo ejecutado (para la interfaz)
 static float turnoGastoEj() { float g = 0; for (size_t i = 0; i < ejSig && i < plan.size(); i++) g = std::max(g, plan[i].gastado + plan[i].coste); return g; }
 // ejecutar: avanza Red por el plan. Devuelve el angulo de una accion que toca lanzar ya (o -1) y su funcion en 'arma'. sx, sy: hacia donde va
+static bool ejAtaca = false;      // Red carga o dispara dentro de Turn: el mundo va a FocusSimulationAttackSlow (0,03) y ella a 0,03 x 40 = 1,2 (medido en el juego: 1,08 s de un Breach() a otro)
+static float ejRitmo() { return (ejAtaca ? ATAQUE_EJ : MUNDO_EJ) * RED_EJ; }
 static bool atacandoEj = false; static float atacandoT = 0;     // una accion planeada esta saliendo: lo pone y lo quita juego.cpp
 static float turnoPasoEj(V2& p, float dt, float vel, float& sx, float& sy, int& arma) {
     sx = sy = 0;
@@ -114,7 +119,8 @@ static void turnoPaso(float dt) {                   // recuperar
     barra = std::min(BARRA_MAX, barra + REGEN * dt); if (barra >= BARRA_MAX) cambiaFase(F_NADA);
 }
 // lo que el mundo avanza este fotograma
-static float turnoDtMundo(float dt) { fase_ejecuta = fase == F_EJECUTA; return fase == F_PLANEA ? 0 : fase == F_EJECUTA ? dt * MUNDO_EJ : dt; }
+static float turnoDtMundo(float dt) { fase_ejecuta = fase == F_EJECUTA; float d = fase == F_PLANEA || royceTurno == 1 ? 0 : fase == F_EJECUTA ? dt * (ejAtaca ? ATAQUE_EJ : MUNDO_EJ) : royceTurno == 2 ? dt * MUNDO_EJ : dt;
+    dtDeRed = fase == F_EJECUTA ? dt * ejRitmo() : d; return d; }
 // al planear (aproximado al original): el mundo un poco mas oscuro, la cuadricula de puntos (DotGridComponent, cian 41,253,207), el camino grabado
 // y la vista previa de cada ataque (Crash: su barrido corto; Breach: su linea de 800)
 static float planA = 0;           // fundido de entrada y salida del aspecto de planear
@@ -153,9 +159,9 @@ static std::string turnoInforme() {
 }
 
 // ---- funciones de guion ----
-static int fEnableFocus(lua_State* l) { conRetraso(l, [] { focoSi = true; }); return 0; }
-static int fDisableFocus(lua_State* l) { conRetraso(l, [] { focoSi = false; }); return 0; }
-static int fToggleFocus(lua_State* l) { conRetraso(l, [] { pideTurn = true; }); return 0; }
+static int fEnableFocus(lua_State* l) { if (esDos(l)) { conRetraso(l, [] { royceFoco = true; }); return 0; } conRetraso(l, [] { focoSi = true; }); return 0; }
+static int fDisableFocus(lua_State* l) { if (esDos(l)) { conRetraso(l, [] { royceFoco = false; }); return 0; } conRetraso(l, [] { focoSi = false; }); return 0; }
+static int fToggleFocus(lua_State* l) { if (esDos(l)) { conRetraso(l, [] { roycePide = true; }); return 0; } conRetraso(l, [] { pideTurn = true; }); return 0; }
 static int fGetStamina(lua_State* l) { lua_pushnumber(l, barra); return 1; }
 static int fGetHealthFraction(lua_State* l) { lua_pushnumber(l, redVida / RED_VIDA); return 1; }
 static int fToggleControl(lua_State* l) {
@@ -198,6 +204,7 @@ static int fSetThingProperty(lua_State* l) {
     std::string n = texto(l, "Name"); std::vector<int> r; junta(l, r, "DestinationId", "DestinationIds", "DestinationName", "DestinationNames");
     if (n == "VisibleInPlanning") { lua_getfield(l, 1, "Value"); bool v = lua_toboolean(l, -1); lua_pop(l, 1); for (int c : r) if (c >= 0) { if (v) invisPlan.erase(c); else invisPlan.insert(c); } }
     else if (n == "Graphic" && std::find_if(r.begin(), r.end(), [](int c) { return c < 0; }) != r.end()) { std::string g = texto(l, "Value"); conRetraso(l, [g] { G.grafIdle = g; }); }
+    else if (n == "Grip" && std::find_if(r.begin(), r.end(), [](int c) { return c < 0; }) != r.end()) redAgarre = (float)campo(l, "Value", 5);
     else pedidas["SetThingProperty " + n]++;
     return 0;
 }

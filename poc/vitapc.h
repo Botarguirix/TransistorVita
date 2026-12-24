@@ -196,9 +196,10 @@ static int sceCtrlPeekBufferPositive(int, SceCtrlData* c, int) {
 }
 
 // ---- capturas: CAPTURAS=N guarda la pantalla cada N segundos en capturas/pNNN.bmp ----
+static int pcRafaga = 0;      // RAFAGA=N: N fotos seguidas desde el primer golpe de Red
 static void pcCaptura() {
-    static double cada = getenv("CAPTURAS") ? atof(getenv("CAPTURAS")) : 0; if (cada <= 0) return;
-    static double sig = 0; static int n = 0; if (pcReloj < sig) return; sig += cada;
+    static double cada = getenv("CAPTURAS") ? atof(getenv("CAPTURAS")) : 0; if (cada <= 0 && !pcRafaga) return;
+    static double sig = 0; static int n = 0; if (pcRafaga > 0) pcRafaga--; else if (cada <= 0 || pcReloj < sig) return; else sig += cada;
     static uint8_t px[960 * 544 * 4]; glReadPixels(0, 0, 960, 544, GL_RGBA, GL_UNSIGNED_BYTE, px);
     SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, 960, 544, 32, SDL_PIXELFORMAT_ABGR8888);
     for (int y = 0; y < 544; y++) memcpy((uint8_t*)s->pixels + y * s->pitch, px + (543 - y) * 960 * 4, 960 * 4);

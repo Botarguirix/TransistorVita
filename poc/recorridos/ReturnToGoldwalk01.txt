@@ -1,0 +1,5 @@
+usa 40262
+pelea EnemyS
+usa 10114
+usa 40209
+espera 10

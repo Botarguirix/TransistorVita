@@ -13,16 +13,20 @@ static void intervalo(const V2* q, int n, V2 e, float& lo, float& hi) {
     lo = hi = q[0].x * e.x + q[0].y * e.y;
     for (int i = 1; i < n; i++) { float d = q[i].x * e.x + q[i].y * e.y; lo = std::min(lo, d); hi = std::max(hi, d); }
 }
-static bool salida(V2 p, const Mapa::Poli& B, V2& out) {
-    V2 A[8]; for (int i = 0; i < 8; i++) A[i] = {p.x + forma[i].x, p.y + forma[i].y};
-    const V2* P[2] = {A, B.p.data()}; int N[2] = {8, (int)B.p.size()};
-    float hondo = INFINITY; V2 eje{0, 0};
+// los ejes separadores de un poligono: las normales de los lados de Red y de los suyos, con los dos intervalos ya hechos
+static void haceEjes(Mapa::Poli& B) {
+    const V2* P[2] = {forma, B.p.data()}; int N[2] = {8, (int)B.p.size()}; B.ejes.reserve(N[0] + N[1]);
     for (int s = 0; s < 2; s++) for (int i = 0; i < N[s]; i++) {
         V2 u = P[s][i], v = P[s][(i + 1) % N[s]]; V2 e{v.y - u.y, u.x - v.x}; float L = sqrtf(e.x * e.x + e.y * e.y); if (L < 1e-6f) continue;
-        e.x /= L; e.y /= L;
-        float a0, a1, b0, b1; intervalo(A, 8, e, a0, a1); intervalo(B.p.data(), N[1], e, b0, b1);
-        float solape = std::min(a1, b1) - std::max(a0, b0); if (solape <= 0) return false;      // eje separador: no se tocan
-        if (solape < hondo) { hondo = solape; eje = e; }
+        Mapa::Eje k; k.e = {e.x / L, e.y / L}; intervalo(forma, 8, k.e, k.a0, k.a1); intervalo(B.p.data(), N[1], k.e, k.b0, k.b1); B.ejes.push_back(k);
+    }
+}
+static bool salida(V2 p, Mapa::Poli& B, V2& out) {
+    if (B.ejes.empty()) haceEjes(B);
+    float hondo = INFINITY; V2 eje{0, 0};
+    for (const Mapa::Eje& k : B.ejes) {
+        float q = p.x * k.e.x + p.y * k.e.y, solape = std::min(q + k.a1, k.b1) - std::max(q + k.a0, k.b0); if (solape <= 0) return false;      // eje separador: no se tocan
+        if (solape < hondo) { hondo = solape; eje = k.e; }
     }
     if ((p.x - B.c.x) * eje.x + (p.y - B.c.y) * eje.y < 0) { eje.x = -eje.x; eje.y = -eje.y; }     // hacia fuera del obstaculo
     out = {eje.x * hondo, eje.y * hondo}; return true;

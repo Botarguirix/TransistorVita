@@ -1,0 +1,6 @@
+espera 8
+usa 190011
+equipa ya
+cierra ya
+pelea EnemyA
+espera 20

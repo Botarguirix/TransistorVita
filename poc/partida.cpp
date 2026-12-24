@@ -37,6 +37,8 @@ static void guardaPartida(const std::string& mapa) {
     for (auto& c : contadores) { fprintf(a, "contador=%s=%d\n", c.first.c_str(), c.second); nc++; }
     for (int i = 0; i < 4; i++) fprintf(a, "mano%d=%s\n", i + 1, mano[i].c_str());
     for (auto& g : guardadas) fprintf(a, "guardada=%s\n", g.c_str());
+    mejorasGuarda(a);
+    for (auto& c : rotas) fprintf(a, "rota=%s=%d\n", c.first.c_str(), c.second);
     for (auto& c : cartas) fprintf(a, "conocida=%s\n", c.c_str());
     for (auto& v : persistentes) { std::string o; lua_getglobal(L, v.c_str()); if (!lua_isnil(L, -1)) { escribeLua(L, -1, o, 0); fprintf(a, "lua=%s=%s\n", v.c_str(), o.c_str()); nv++; } lua_pop(L, 1); }
     fprintf(a, "fin=1\n");
@@ -80,9 +82,14 @@ static void restauraPartida() {
         else if (k.size() == 5 && k.compare(0, 4, "mano") == 0 && k[4] >= '1' && k[4] <= '4') mano[k[4] - '1'] = v;
         else if (k == "guardada") { if (!limpias) { guardadas.clear(); limpias = true; } guardadas.push_back(v); }
         else if (k == "conocida") cartas.insert(v);
+        else if (k == "mejora" || k == "pasiva") mejorasLee(k, v);
+        else if (k == "rota") { size_t j = v.rfind('='); if (j != std::string::npos) rotas[v.substr(0, j)] = atoi(v.c_str() + j + 1); }
         else if (k == "lua") { size_t j = v.find('='); if (j == std::string::npos) continue; persistentes.insert(v.substr(0, j)); lua_State* q = L;
             if (luaL_dostring(q, v.c_str())) { nota("partida: variable mal: %s\n", lua_tostring(q, -1)); lua_pop(q, 1); } else nv++; }
     }
+    // activas son solo las de los cuatro botones: las partidas de la prealpha apuntaban tambien otras, que se quedaban sin sitio
+    for (auto i = cartas.begin(); i != cartas.end();) { std::string c = *i; if (std::find(mano, mano + 4, c) != mano + 4) { ++i; continue; }
+        i = cartas.erase(i); if (!esMia(c)) guardadas.push_back(c); nota("partida: %s no estaba en ningun boton: guardada\n", c.c_str()); }
     nota("partida: seguida en %s con %d funciones y %d variables\n", mapaActual.c_str(), (int)cartas.size(), nv);
 }
 static void relanza(const std::string& m) {
@@ -103,11 +110,24 @@ static void borraPartida() {
 }
 // tras guardar: al siguiente mapa en cuanto se acaba el fundido; si no estan sus datos, pantalla de fin
 static void partidaPaso(float dt) {
+    limitesPaso(dt);
     if (!partidaGuardada || sinMapa) return; static float espera = std::max(1.f, mapaEspera); if ((espera -= dt) > 0) return;
 #ifndef __vita__
     if (getenv("UNMAPA")) { pcSalir = true; return; }      // pruebas: un solo mapa
 #endif
     if (hayMapa(mapaSiguiente)) relanza(mapaSiguiente); else { sinMapa = true; nota("partida: no estan los datos de %s\n", mapaSiguiente.c_str()); }
+}
+// el epilogo: queda guardado en su propio mapa, sin cambiar de mapa
+static void guardaFin() { guardaPartida(mapaActual); partidaGuardada = false; }
+static void finSal() { guardaFin(); apunta("  > fin: salir\n"); modsSalir = true; }
+// Recursion (nueva partida Plus): la historia desde Welcome01 con las funciones, lo comprado y el nivel; se olvida lo que es de la historia (cual es cual: APROXIMADO)
+static void empiezaRecursion() {
+    static const std::set<std::string> SIGUE = {"newGamePlus", "currentLevel", "cardLevel", "currentXP", "previousXP", "baseCombatXp", "numCardChoicesMade", "upgradeSlotsUnlocked", "supplyBonusesUnlocked", "levelingInitated", "MusicSheetsUnlocked", "SandboxCurrentLevels", "MechanicsHints", "archonMechanicsTaught", "firstTimeFunctionsHint"};
+    lua_pushboolean(L, 1); lua_setglobal(L, "newGamePlus"); persistentes.insert("newGamePlus");
+    for (auto i = persistentes.begin(); i != persistentes.end();) if (SIGUE.count(*i)) ++i; else i = persistentes.erase(i);
+    for (auto i = contadores.begin(); i != contadores.end();) if (hayMapa(i->first)) i = contadores.erase(i); else ++i;      // MAP_LOADS
+    for (auto& b : banderas) if (b.first != "HIDE_CURSOR" && !iaArmas.count(b.first) && b.first.compare(0, 6, "STORE_")) b.second = false;
+    mapaSiguiente = "Welcome01"; mapaEspera = 1; guardaPartida(mapaSiguiente); apunta("  > recursion: LoadMap Welcome01 con %d funciones\n", (int)(cartas.size() + guardadas.size()));
 }
 static void finDibuja(float dt) {
     if (!sinMapa) return;
@@ -121,19 +141,24 @@ static void finDibuja(float dt) {
     escribe(fuenteChica, l3, 480 - w3 / 2, 330, 0xffa0a0a0, .6f, a);
 }
 
-// ---- pruebas sin manos en Vita3K o en la consola: prueba.txt = "<segundos> <piloto 0|1> <captura cada s>" ----
+// ---- pruebas sin manos en Vita3K o en la consola: prueba.txt = "<segundos> <piloto 0|1> <captura cada s; -N: 24 seguidas desde cada uno de los N primeros golpes> [1: sin perder funciones]" ----
 // Las capturas van a capturas/pNNN.raw (960x544 RGBA, de abajo arriba); al acabar, el juego sale. En el PC lo hacen las variables de entorno.
 static float pruebaCada = 0; static double pruebaT0 = 0;
 static void pruebaPaso(SceCtrlData& c) {
+#ifndef __vita__
+    pruebaPiloto = true;
+#endif
 #ifdef __vita__
     static int estado = 0; static float dura = 0; static int pil = 0; double t = sceKernelGetProcessTimeWide() / 1e6;
-    if (!estado) { estado = 1; pruebaT0 = t; if (FILE* f = fopen(DIR "prueba.txt", "r")) { if (fscanf(f, "%f %d %f", &dura, &pil, &pruebaCada) >= 1) estado = 2; fclose(f); sceIoMkdir(DIR "capturas", 0777); nota("prueba: %.0f s, piloto %d, captura cada %.0f s\n", dura, pil, pruebaCada); } }
+    if (!estado) { estado = 1; pruebaT0 = t; if (FILE* f = fopen(DIR "prueba.txt", "r")) { if (fscanf(f, "%f %d %f %d", &dura, &pil, &pruebaCada, &pruebaSinPerder) >= 1) estado = 2; fclose(f); sceIoMkdir(DIR "capturas", 0777); nota("prueba: %.0f s, piloto %d, captura cada %.0f s, %s sobrecarga\n", dura, pil, pruebaCada, pruebaSinPerder ? "sin" : "con"); if (pruebaCada < 0) { rafagasPrueba = (int)-pruebaCada; pruebaCada = 0; } } }
+    if (estado == 2 && pil) pruebaPiloto = true;
+    static double tic = 0; if ((estado == 2 || G.sinMando) && t - tic > 5) { tic = t; sceKernelPowerTick(SCE_KERNEL_POWER_TICK_DEFAULT); }      // sin botones de verdad (escenas, piloto) la consola se suspenderia
     if (estado == 2) { if (pil && t - pruebaT0 > 2) { pil = 0; c.buttons |= SCE_CTRL_TRIANGLE; } if (t - pruebaT0 > dura) { nota("prueba: fin\n"); modsSalir = true; } }
 #endif
 }
 static void pruebaCaptura() {
 #ifdef __vita__
-    static double sig = 0; static int n = 0; if (pruebaCada <= 0) return; double t = sceKernelGetProcessTimeWide() / 1e6 - pruebaT0; if (t < sig) return; sig = t + pruebaCada;
+    static double sig = 0; static int n = 0; if (rafagaPrueba > 0) rafagaPrueba--; else { if (pruebaCada <= 0) return; double t = sceKernelGetProcessTimeWide() / 1e6 - pruebaT0; if (t < sig) return; sig = t + pruebaCada; }
     static uint8_t* px = nullptr; if (!px) px = (uint8_t*)malloc(960 * 544 * 4); if (!px) return; glReadPixels(0, 0, 960, 544, GL_RGBA, GL_UNSIGNED_BYTE, px);
     char r[96]; snprintf(r, sizeof r, DIR "capturas/%s_%03d.raw", mapaActual.c_str(), n++); if (FILE* f = fopen(r, "wb")) { fwrite(px, 1, 960 * 544 * 4, f); fclose(f); }
 #endif

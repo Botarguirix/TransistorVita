@@ -40,7 +40,7 @@ static float sMusVol = 1;                                           // SetSoundC
 enum { K_TODO, K_BATERIA, K_VOCES, K_TARAREO, K_GUITARRA, K_TECLAS, K_N };
 static float capaVol[K_N] = {1, 1, 0, 0, 1, 1}, capaMeta[K_N] = {1, 1, 0, 0, 1, 1}, capaPaso[K_N];      // capaPaso: cambio por bloque
 static int sCapaDe(const std::string& n) {
-    static const std::pair<const char*, int> c[] = {{"DRUMS", K_BATERIA}, {"VOCALS", K_VOCES}, {"HUMMING", K_TARAREO}, {"HUMMINGforMC", K_TARAREO}, {"GUITARS", K_GUITARRA}, {"KEYS", K_TECLAS}, {"GUITAR", K_GUITARRA}, {"VOX", K_VOCES}, {"Drums", K_BATERIA}, {"Vocals", K_VOCES}, {"Guitars", K_GUITARRA}, {"Keys", K_TECLAS}};
+    static const std::pair<const char*, int> c[] = {{"DRUMS", K_BATERIA}, {"VOCALS", K_VOCES}, {"HUMMING", K_TARAREO}, {"HUMMINGforMC", K_TARAREO}, {"GUITARS", K_GUITARRA}, {"KEYS", K_TECLAS}, {"GUITAR", K_GUITARRA}, {"VOX", K_VOCES}, {"VOXONLY", K_VOCES}, {"Drums", K_BATERIA}, {"Vocals", K_VOCES}, {"Guitars", K_GUITARRA}, {"Keys", K_TECLAS}};
     for (auto& k : c) { size_t l = strlen(k.first); if (n.size() > l && n.compare(n.size() - l, l, k.first) == 0) return k.second; } return K_TODO;
 }
 static bool sAbre(Voz& v) {
@@ -154,9 +154,10 @@ static void sonidoGrupoQuita(int g, float dur) {
 static int sCapaNombre(const std::string& n) { return n == "Drums" ? K_BATERIA : n == "Vocals" ? K_VOCES : n == "VocalsFocus" ? K_TARAREO : n == "Guitars" ? K_GUITARRA : n == "Keys" ? K_TECLAS : -1; }
 static void sonidoCapa(int k, float v, float dur) { capaMeta[k] = v; capaPaso[k] = dur > 0 ? std::max(1e-5f, fabsf(v - capaVol[k]) / (dur * 48000 / SGR)) : 0; }
 static std::map<std::string, int> sUltGrupo;      // el ultimo grupo de cada evento (StopSound)
+static std::map<std::string, std::string> sCambia;      // SwapSound: un sonido en lugar de otro (pasos en la arena)
 static bool sonidoToca(const std::string& ev0, int canal, bool bucle, float vol = 1, float entrada = 0) {
     if (!voces) return false;
-    std::string ev = sLimpia(ev0); auto it = eventosSon.find(ev); if (it == eventosSon.end()) { sNota("sin datos:", ev.c_str()); return false; }
+    std::string ev = sLimpia(ev0); if (!sCambia.empty()) { auto c = sCambia.find(ev); if (c != sCambia.end()) ev = c->second; } auto it = eventosSon.find(ev); if (it == eventosSon.end()) { sNota("sin datos:", ev.c_str()); return false; }
     sUltGrupo[ev] = ++sGrupo;
     std::vector<std::string> lista = it->second;
     if (!lista.empty() && lista[0] == "?") lista = {lista[1 + rand() % (lista.size() - 1)]};   // variantes: una al azar, como FMOD

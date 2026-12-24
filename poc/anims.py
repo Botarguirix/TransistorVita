@@ -18,6 +18,7 @@ def slides(a):
     return []
 out = []
 for n in nombres:
+    aguanta = n.endswith('='); n = n.rstrip('=')      # 'Nombre=': al acabar se queda en la ultima imagen (HoldLastFrame)
     a = A[n]; s = slides(a); bucle = at(a, 'Loop', 'false') == 'true'
     if s:
         fr = [(i, int(x.get('DurationFrames', 0))) for i, x in enumerate(s) if int(x.get('DurationFrames', 0)) > 0]
@@ -25,9 +26,12 @@ for n in nombres:
         if any(x.get('PlayBackwards') == 'true' for x in s): fr = fr + fr[-2:0:-1]
     else:                                   # BOOK: una imagen por fotograma, o repartidas en Duration/DurationFrames
         nf = int(at(a, 'NumFrames')); dur = float(at(a, 'Duration', 0)) * 60 or float(at(a, 'DurationFrames', 0)) or nf
-        fr = [(i, max(1, round(dur / nf))) for i in range(nf)]
-    cad = at(a, 'ChainTo', 'null')
+        if at(a, 'StartFrame') and at(a, 'EndFrame'):      # solo un trozo del video, a PlaySpeed imagenes por segundo
+            fr = [(i - 1, max(1, round(60 / float(at(a, 'PlaySpeed', 60))))) for i in range(int(at(a, 'StartFrame')), int(at(a, 'EndFrame')) + 1)]
+        else: fr = [(i, max(1, round(dur / nf))) for i in range(nf)]
+    cad = n + 'Fin' if aguanta else at(a, 'ChainTo', 'null')
     bloq = at(a, 'DisableOwnerInput', 'false') == 'true'   # si no, moverse la corta
     out.append(' '.join([n, at(a, 'VideoTexture'), '1' if bucle else '0', '1' if bloq else '0', cad if cad else 'null', str(len(fr))] + ['%d %d' % f for f in fr]))
+    if aguanta: out.append(' '.join([n + 'Fin', at(a, 'VideoTexture'), '1', '1' if bloq else '0', 'null', '1', str(fr[-1][0]), '60']))
     print(n, at(a, 'VideoTexture'), 'bucle' if bucle else '', '->', cad, len(fr), 'imagenes,', sum(d for _, d in fr) / 60, 's')
 open(sal, 'w', newline='\n').write('\n'.join(out) + '\n')

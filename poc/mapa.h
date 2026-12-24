@@ -32,7 +32,8 @@ struct Rect { int x, y, w, h;
     bool toca(const Rect& o) const { return o.x < x + w && x < o.x + o.w && o.y < y + h && y < o.y + o.h; } };
 
 struct Mapa {
-    struct Poli { std::vector<V2> p; V2 c; Rect b; };      // puntos, centro (media de los puntos) y caja
+    struct Eje { V2 e; float a0, a1, b0, b1; };      // eje separador: normal, intervalo de Red (relativo a su sitio) y del poligono
+    struct Poli { std::vector<V2> p; V2 c; Rect b; std::vector<Eje> ejes; };      // puntos, centro (media de los puntos), caja y ejes (choque.h los calcula una vez: el choque se mira miles de veces por fotograma)
     std::vector<Poli> polis; std::vector<V2> unidades;
 
     // division entera hacia abajo (tambien con negativos): en que cubo cae una coordenada
@@ -66,7 +67,7 @@ struct Mapa {
     void mueveP(int id, float dx, float dy) {
         Poli& q = polis[id]; float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f; Rect a = q.b;
         for (V2& v : q.p) { v.x += dx; v.y += dy; x0 = std::min(x0, v.x); x1 = std::max(x1, v.x); y0 = std::min(y0, v.y); y1 = std::max(y1, v.y); }
-        q.c.x += dx; q.c.y += dy; q.b = {(int)floorf(x0), (int)floorf(y0), (int)ceilf(x1 - x0) + 1, (int)ceilf(y1 - y0) + 1}; const Rect& b = q.b;
+        q.c.x += dx; q.c.y += dy; q.ejes.clear(); q.b = {(int)floorf(x0), (int)floorf(y0), (int)ceilf(x1 - x0) + 1, (int)ceilf(y1 - y0) + 1}; const Rect& b = q.b;
         if (piso(a.x, CUBO) == piso(b.x, CUBO) && piso(a.y, CUBO) == piso(b.y, CUBO) && piso(a.x + a.w, CUBO) == piso(b.x + b.w, CUBO) && piso(a.y + a.h, CUBO) == piso(b.y + b.h, CUBO)) return;
         for (int i = piso(a.x, CUBO); i <= piso(a.x + a.w, CUBO); i++) for (int j = piso(a.y, CUBO); j <= piso(a.y + a.h, CUBO); j++) { auto& c = cubos[clave(i, j)]; c.erase(std::remove(c.begin(), c.end(), id), c.end()); }
         for (int i = piso(b.x, CUBO); i <= piso(b.x + b.w, CUBO); i++) for (int j = piso(b.y, CUBO); j <= piso(b.y + b.h, CUBO); j++) cubos[clave(i, j)].push_back(id);

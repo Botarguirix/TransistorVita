@@ -43,36 +43,47 @@ static int recLanzadera(V2 p, V2 a, float cerca) {
 }
 static void recorridoPaso(V2 p, float dt, bool bloq, uint32_t& nuevo, float& sx, float& sy) {
     static bool cargado = false; if (!cargado) { cargado = true; recCarga(); } if (!recOn) return;
-    static float tX = 0, tCam = 0, tDiag = 0, tR = 0, tAt = 0, tGiro = 0, giro = 0; static V2 pAnt{0, 0}, meta{0, 0}; static std::vector<V2> cam; static int atascos = 0, golpes = 0; static bool sinCamino = false; static int lanza = -1; static float tL = 0;
+    static float tX = 0, tCam = 0, tDiag = 0, tR = 0, tAt = 0, tGiro = 0, giro = 0; static V2 pAnt{0, 0}, meta{0, 0}; static std::vector<V2> cam; static int atascos = 0, golpes = 0; static bool sinCamino = false; static int lanza = -1; static float tL = 0; static V2 tope{0, 0};
     { static bool vm = false, vv = false; if (vm != G.sinMando || vv != G.redVa) { vm = G.sinMando; vv = G.redVa; nota("recorrido: [%.2f] sinMando %d, redVa %d a (%.0f, %.0f); Red (%.0f, %.0f), fase %s\n", relojG, (int)vm, (int)vv, G.redMeta.x, G.redMeta.y, p.x, p.y, NOM_FASE[fase]); } }
     { static size_t np = 0; if (np != paredZona.size()) { np = paredZona.size(); auto g = [](const char* n) { lua_getglobal(L, n); std::string s = lua_isboolean(L, -1) ? (lua_toboolean(L, -1) ? "si" : "no") : lua_isnil(L, -1) ? "nil" : lua_tostring(L, -1) ? lua_tostring(L, -1) : "?"; lua_pop(L, 1); return s; };
         int z = 0; for (auto& q : zonas) if (enZona(q.p, p)) z = q.id; nota("recorrido: paredes %d; Red (%.0f, %.0f) en zona %d; focusBegin %s, focusExecute %s, combatMode %s, fixingFight %s\n", (int)np, p.x, p.y, z, g("focusBegin").c_str(), g("focusExecute").c_str(), g("combatMode").c_str(), g("fixingFight").c_str()); } }
     recT += dt; tX += dt; tDiag += dt; tR += dt; tCam -= dt; sx = sy = 0;
     auto pulsa = [&](uint32_t b, float cada) { if (tX < cada) return false; tX = 0; nuevo |= b; return true; };
     if (termAbierta) { int q = termPide(); if (q) pulsa(q == 2 ? SCE_CTRL_CIRCLE : SCE_CTRL_CROSS, 1.5f); return; }
+    if (menuMejora == 3) { static float tF = 0; if ((tF += dt) > 8) pulsa(SCE_CTRL_CROSS, 4); return; }      // pantalla de fin: Recursion y confirmar
+    { static int n = -1; bool paso = recI < rec.size() && rec[recI].que == "equipa";      // elegir funciones: cuando lo pide la ruta o si el guion deja la mano vacia (Showdown01)
+      if (menuMejora == 2 && (paso || n >= 0 || (cartas.empty() && !guardadas.empty()))) {
+        static const char* Q[4] = {"Slam", "ClusterbombGP", "Jumper", "Blink"}; if (n < 0) n = 0; if (tX < .3f) return;
+        if (n >= 8) { n = -1; nota("recorrido: equipa: hecho\n"); if (paso) { recI++; recT = 0; } pulsa(SCE_CTRL_CIRCLE, 0); return; }
+        if (n & 1) { pulsa(SCE_CTRL_RIGHT, 0); n++; return; }
+        bool hay = std::count(guardadas.begin(), guardadas.end(), Q[n / 2]) > 0;
+        if (guardadas.empty() || !hay || guardadas[std::min<size_t>(manoG, guardadas.size() - 1)] == Q[n / 2]) { if (!guardadas.empty()) pulsa(SCE_CTRL_CROSS, 0); n++; } else pulsa(SCE_CTRL_DOWN, 0);
+        return; } }
     if (menuMejora) { pulsa(menuMejora == 1 ? SCE_CTRL_CROSS : SCE_CTRL_CIRCLE, 1.5f); return; }
-    if (recI >= rec.size()) return; PasoRec& s = rec[recI]; float limite = s.que == "pelea" || s.que == "pulsa" || s.que == "ir" ? (s.que == "pelea" && mapaActual == "Monster01" ? 480 : 240) : 180;
+    if (recI >= rec.size()) return; PasoRec& s = rec[recI]; float limite = mapaActual == "Showdown01" ? 1500 : mapaActual == "Farewell01" ? 600 : s.que == "pelea" || s.que == "pulsa" || s.que == "ir" ? (s.que == "pelea" && (mapaActual == "Monster01" || mapaActual == "Fairview01" || mapaActual == "Elevators01") ? 480 : 240) : 180;
     auto sigue = [&](const char* como) { nota("recorrido: %s %s: %s en %.1f s; Red %.0f en (%.0f, %.0f)\n", s.que.c_str(), s.a.c_str(), como, recT, redVida, p.x, p.y); recI++; recT = 0; cam.clear(); tCam = 0; atascos = 0; sinCamino = false; if (recI >= rec.size()) nota("recorrido: acabado\n"); };
     if (recT > limite) { nota("recorrido: PARADO en %s %s (%.0f s)\n", s.que.c_str(), s.a.c_str(), limite); recOn = false; return; }
     auto va = [&](V2 q, float cerca) { float d = hypotf(q.x - p.x, q.y - p.y);
-        if (hypotf(q.x - meta.x, q.y - meta.y) > 60 || tCam <= 0) { V2 l{0, 0}; meta = q; tCam = 1.5f; cam = recCamino(p, q, cerca, &l); bool sin = cam.empty(); if (sin && !sinCamino) nota("recorrido: sin camino a (%.0f, %.0f); lo mas cerca, (%.0f, %.0f)\n", q.x, q.y, l.x, l.y); sinCamino = sin; tL -= 1.5f; if (!sin) lanza = -1; else if (tL <= 0) { tL = 4; lanza = recLanzadera(p, q, cerca); if (lanza >= 0) nota("recorrido: a (%.0f, %.0f) por la lanzadera %d\n", q.x, q.y, cosas[lanza].id); } }
+        if (hypotf(q.x - meta.x, q.y - meta.y) > 60 || tCam <= 0) { V2 l{0, 0}; meta = q; tCam = 1.5f; cam = recCamino(p, q, cerca, &l); bool sin = cam.empty(); if (sin) { tope = l; bool col = false; PARA_VIVOS(int, k) if (obsViva(k) && hypotf(cosas[k].x - l.x, cosas[k].y - l.y) < 190) col = true; if (col && hypotf(l.x - p.x, l.y - p.y) > 100) cam = recCamino(p, l, 40, nullptr); } if (sin && !sinCamino) nota("recorrido: sin camino a (%.0f, %.0f); lo mas cerca, (%.0f, %.0f)\n", q.x, q.y, l.x, l.y); sinCamino = sin; tL -= 1.5f; if (!sin) lanza = -1; else if (tL <= 0) { tL = 4; lanza = recLanzadera(p, q, cerca); if (lanza >= 0) nota("recorrido: a (%.0f, %.0f) por la lanzadera %d\n", q.x, q.y, cosas[lanza].id); } }
         if (sinCamino && lanza >= 0 && fase == F_NADA) { V2 o = lugar(lanza); if (usableCerca(p, false) == lanza) { if (pulsa(SCE_CTRL_CROSS, .6f)) { tL = 0; tCam = 1.5f; } return d; }
             cam = recCamino(p, o, 60, nullptr); V2 h = o; if (!lineaLibre(p, o)) for (size_t k = std::min<size_t>(cam.size(), 200); k-- > 0;) if (hypotf(cam[k].x - p.x, cam[k].y - p.y) < 500 && lineaLibre(p, cam[k])) { h = cam[k]; break; }
             float a = atan2f(-(h.y - p.y), h.x - p.x); sx = cosf(a); sy = sinf(a); return d; }
-        // encerrada por columnas que se rompen (vuelven a salir): Crash() a la mas cercana, como un jugador
-        if (sinCamino && fase == F_NADA && tX > .9f && puedeCrash()) { int o = -1; float mo = 190; for (int k = 0; k < (int)vivas.size(); k++) if (obsViva(k)) { float x = hypotf(cosas[k].x - p.x, cosas[k].y - p.y) + .15f * hypotf(cosas[k].x - q.x, cosas[k].y - q.y) - .15f * d; if (x < mo) { mo = x; o = k; } }
+        // encerrada por columnas que se rompen (vuelven a salir): primero al sitio alcanzable mas cercano y, alli, Crash() a la mas cercana, como un jugador
+        if (sinCamino && (cam.empty() || atascos > 3 || hypotf(tope.x - p.x, tope.y - p.y) < 100) && fase == F_NADA && tX > .9f && puedeCrash()) { int o = -1; float mo = 190; PARA_VIVOS(int, k) if (obsViva(k)) { float x = hypotf(cosas[k].x - p.x, cosas[k].y - p.y) + .15f * hypotf(cosas[k].x - q.x, cosas[k].y - q.y) - .15f * d; if (x < mo) { mo = x; o = k; } }
             if (o >= 0) { tX = 0; nuevo |= botonDe("Slam"); float a = atan2f(-(cosas[o].y - p.y), cosas[o].x - p.x); sx = cosf(a) * .01f; sy = sinf(a) * .01f; return d; } }
-        V2 h = q; if (!lineaLibre(p, q)) for (size_t k = std::min<size_t>(cam.size(), 200); k-- > 0;) if (hypotf(cam[k].x - p.x, cam[k].y - p.y) < 500 && lineaLibre(p, cam[k])) { h = cam[k]; break; }
+        V2 h = q; if (sinCamino && !cam.empty()) h = tope; if (!lineaLibre(p, h)) for (size_t k = std::min<size_t>(cam.size(), 200); k-- > 0;) if (hypotf(cam[k].x - p.x, cam[k].y - p.y) < 500 && lineaLibre(p, cam[k])) { h = cam[k]; break; }
         float a = atan2f(-(h.y - p.y), h.x - p.x) + (tGiro > 0 ? giro : 0); tGiro -= dt; sx = cosf(a); sy = sinf(a);
         if ((tAt += dt) >= .5f) { if (hypotf(p.x - pAnt.x, p.y - pAnt.y) < G.vel * .1f && !(fase == F_PLANEA && barra <= 1)) { atascos++; giro = (atascos & 1 ? 1 : -1) * (.8f + .4f * (atascos / 2 % 3)); tGiro = .6f; } tAt = 0; pAnt = p; }
         return d; };
-    if (tDiag > 5) { std::string v; for (int k = 0; k < (int)vivas.size(); k++) if (cosas[k].activa && uniViva(k) && hypotf(cosas[k].x - p.x, cosas[k].y - p.y) < 1200) { auto it = escudo.find(k); char b[110]; snprintf(b, sizeof b, " %s(%.0f,%.0f)%.0f%s", cosas[k].nombre.c_str(), cosas[k].x, cosas[k].y, vivas[k].vida, it != escudo.end() && it->second > 0 ? "P" : ""); v += b; }
+    if (tDiag > 5) { std::string v; PARA_VIVOS(int, k) if (cosas[k].activa && uniViva(k) && hypotf(cosas[k].x - p.x, cosas[k].y - p.y) < 1200) { auto it = escudo.find(k); char b[110]; snprintf(b, sizeof b, " %s(%.0f,%.0f)%.0f%s", cosas[k].nombre.c_str(), cosas[k].x, cosas[k].y, vivas[k].vida, it != escudo.end() && it->second > 0 ? "P" : ""); v += b; }
         if (!v.empty()) nota("recorrido: cerca:%s\n", v.substr(0, 400).c_str()); }
     if (tDiag > 5) { std::map<std::string, int> m; for (auto& x : fxVivas) { V2 q = x.fijo ? V2{x.fx, x.fy} : x.cosa >= 0 ? lugar(x.cosa) : V2{1e9f, 0}; if (hypotf(q.x - p.x, q.y - p.y) < 900) m[fxAnims[x.a].nom]++; }
           std::string f; for (auto& x : m) f += " " + x.first + (x.second > 1 ? "x" + std::to_string(x.second) : ""); nota("recorrido: efectos:%s\n", f.substr(0, 400).c_str()); }      // P: protegida por un Shielder
     if (tDiag > 5) { tDiag = 0; int n = 0; std::string v; for (int k : porNombre[s.a]) if (sigueViva(k) && n++ < 5) { char b[90]; snprintf(b, sizeof b, " %s(%.0f,%.0f)%.0f", cosas[k].nombre.c_str(), cosas[k].x, cosas[k].y, vivas[k].vida); v += b; }
         nota("recorrido: %s %s, %.0f s: Red (%.0f, %.0f) vida %.0f, fase %s, barra %.0f, bloq %d; %d:%s\n", s.que.c_str(), s.a.c_str(), recT, p.x, p.y, redVida, NOM_FASE[fase], barra, (int)bloq, n, v.c_str()); }
     if (s.que == "pulsa") { static float tP = 0; if (banderas[s.a]) { sigue("puesta"); return; } if ((tP += dt) > 1.5f) { tP = 0; nuevo |= SCE_CTRL_CROSS; } return; }      // un boton cualquiera hasta que el guion ponga la bandera
+    if (s.que == "equipa") { if (recT > 15) sigue("no se abrio"); return; }
+    if (s.que == "cierra") { static float tC = 0; if (!mejoraPausa()) { if (recT > 3) sigue("cerrada"); return; } recT = 0; if ((tC += dt) > 1) { tC = 0; nuevo |= SCE_CTRL_CIRCLE; } return; }      // la pantalla de funciones
     if (s.que == "canta") { if (!banderas["CheckForSongExit"] && !recMantiene) { if (recT > 1) recT = 1; return; }      // como un jugador: hasta que sale el aviso no se pulsa
         if (recT > 2) recMantiene = SCE_CTRL_LTRIGGER; if (recT > 2 + atof(s.a.c_str())) { recMantiene = 0; sigue("cantado"); } return; }
     if (s.que == "ir" && bloq && porId.count(atoi(s.a.c_str()))) { V2 q = lugar(porId[atoi(s.a.c_str())]); if (hypotf(q.x - p.x, q.y - p.y) < 400) sigue("el guion la recoge"); }
@@ -82,8 +93,9 @@ static void recorridoPaso(V2 p, float dt, bool bloq, uint32_t& nuevo, float& sx,
     auto protegida = [&](int k) { auto it = escudo.find(k); return it != escudo.end() && it->second > 0; };      // el rayo de un Shielder: mejor otro objetivo
     // con algo vivo y despierto cerca se pelea, sea cual sea el paso
     int e = -1, h = -1; float me = 1e18f, mh = 1200; bool grupo = s.que == "pelea", queda = false; if (grupo) for (int k : porNombre[s.a]) queda |= sigueViva(k);
-    for (int k = 0; k < (int)vivas.size(); k++) { if (!cosas[k].activa) continue; bool del = grupo && (cosas[k].nombre == s.a || std::find(cosas[k].grupos.begin(), cosas[k].grupos.end(), s.a) != cosas[k].grupos.end()); float d = hypotf(cosas[k].x - p.x, cosas[k].y - p.y);
-        if (vivas[k].huevo >= 0) { if (!vivas[k].aire && d < mh) { mh = d; h = k; } } else if (blanco(k) && (del || (d < 700 && vivas[k].iaAtaca)) && d + (protegida(k) ? 5000 : 0) < me) { me = d + (protegida(k) ? 5000 : 0); e = k; } }
+    PARA_VIVOS(int, k) { if (!cosas[k].activa) continue; bool del = grupo && (cosas[k].nombre == s.a || std::find(cosas[k].grupos.begin(), cosas[k].grupos.end(), s.a) != cosas[k].grupos.end()); float d = hypotf(cosas[k].x - p.x, cosas[k].y - p.y);
+        if (vivas[k].huevo >= 0) { if (!vivas[k].aire && d < mh) { mh = d; h = k; } } else if (blanco(k) && (del || (d < 700 && vivas[k].iaAtaca && !aliada(k))) && (d *= vivas[k].tipo >= 0 && uniTipos[vivas[k].tipo].nom == "HaunterHealer" ? .3f : 1) + (protegida(k) ? 5000 : 0) < me) { me = d + (protegida(k) ? 5000 : 0); e = k; }      // primero el que cura a los demas
+        }
     if (e >= 0) me = hypotf(cosas[e].x - p.x, cosas[e].y - p.y);
     static bool visto = false; static size_t vistoI = 0; if (vistoI != recI) { vistoI = recI; visto = false; } visto |= queda; if (grupo && !queda && !visto && recT < 20) return;      // aun no ha salido
     if (grupo && !queda && recT > 1) { sigue("acabada"); return; }

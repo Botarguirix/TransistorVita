@@ -6,7 +6,7 @@
 // - Temblor de camara (ShakeScreen) y marco de color (AdjustFrame); aviso de que algo se puede usar.
 
 // ---- voces ----
-static int vozGrupo = -1; static std::deque<std::string> vozCola; static int vocesG = 0, vocesFuera = 0, completasG = 0;
+static int vozGrupo = -1, vozGrupoR = -1; static std::deque<std::string> vozCola; static int vocesG = 0, vocesFuera = 0, completasG = 0;
 static std::string conBarra(const std::string& n) { return n.empty() || n[0] == '/' ? n : "/" + n; }
 static void despierta(const std::string& n) {          // notify(n) de Main.lua: siguen los hilos que esperan con waitUntil(n)
     lua_getglobal(L, "notify"); if (!lua_isfunction(L, -1)) { lua_pop(L, 1); return; }
@@ -19,12 +19,19 @@ static void vozCompleta(const std::string& n) {
 }
 static bool vozEmpieza(const std::string& n) {
     if (!sonidoToca(n, C_VOZ, false)) { vocesFuera++; return false; }
+    bool royce = esDeRoyce(n); if (royce) { vozRoyce = n; vozGrupoR = sUltGrupo[sLimpia(n)]; vocesG++; subBRoyce = true; subtituloPon(n); return true; }
+    if (!n.compare(n.find_last_of('/') + 1, 3, "Red") || !n.compare(n.find_last_of('/') + 1, 5, "Sybil")) subBRoyce = false;
     vozActual = n; vozGrupo = sUltGrupo[sLimpia(n)]; vocesG++; subtituloPon(n); return true;
 }
 static void vozCorta() { if (vozActual.empty()) return; std::string v = vozActual; sonidoGrupoQuita(vozGrupo, .1f); vozActual.clear(); despierta(v); }      // APROXIMADO: cortada, despierta a quien la espera pero no lanza OnSoundComplete
 // Queue: "Interrupt" corta la frase en curso; "Always" espera su turno; sin nada (NeverQueue), si alguien habla la frase se pierde
 static bool vozPide(const std::string& n, const std::string& cola) {
     if (n.empty()) return false;
+    if (esDeRoyce(n)) {      // otro hablante: no lo calla la voz del Transistor, solo su propia frase
+        if (!vozRoyce.empty()) { if (cola == "Always") { vozCola.push_back(n); return true; } if (cola != "Interrupt") { vocesFuera++; apunta("  voz: se pierde %s (habla %s)\n", n.c_str(), vozRoyce.c_str()); return false; }
+            std::string v = vozRoyce; sonidoGrupoQuita(vozGrupoR, .1f); vozRoyce.clear(); despierta(v); }
+        return vozEmpieza(n);
+    }
     if (!vozActual.empty()) {
         if (cola == "Interrupt") { vozCola.clear(); vozCorta(); }
         else if (cola == "Always") { vozCola.push_back(n); return true; }
@@ -33,8 +40,9 @@ static bool vozPide(const std::string& n, const std::string& cola) {
     return vozEmpieza(n);
 }
 static void vozPaso() {
+    if (!vozRoyce.empty() && !sPausaVoz && !sonidoGrupo(vozGrupoR)) { std::string n = vozRoyce; vozRoyce.clear(); vozCompleta(n); }
     if (!vozActual.empty() && !sPausaVoz && !sonidoGrupo(vozGrupo)) { std::string n = vozActual; vozActual.clear(); vozCompleta(n); }
-    while (vozActual.empty() && !vozCola.empty()) { std::string n = vozCola.front(); vozCola.pop_front(); if (vozEmpieza(n)) break; despierta(n); }
+    while (!vozCola.empty() && (esDeRoyce(vozCola.front()) ? vozRoyce : vozActual).empty()) { std::string n = vozCola.front(); vozCola.pop_front(); if (vozEmpieza(n)) break; despierta(n); }
 }
 static std::string nombreVoz(lua_State* l) { std::string n = texto(l, "Name"); return n.empty() ? texto(l, "Name1") : n; }
 static int fPlaySpeech(lua_State* l) { std::string n = nombreVoz(l), q = texto(l, "Queue"); traza(19, "PlaySpeech %s", n.c_str()); conRetraso(l, [n, q] { vozPide(n, q); }); return 0; }
@@ -42,14 +50,24 @@ static int fPlaySpeechNow(lua_State* l) {
     std::string n = nombreVoz(l), q = texto(l, "Queue"); traza(19, "PlaySpeechNow %s", n.c_str());
     if (campo(l, "Delay", 0) > 0) { conRetraso(l, [n, q] { vozPide(n, q); }); lua_pushboolean(l, 1); } else lua_pushboolean(l, vozPide(n, q)); return 1;
 }
-static int fStopSpeech(lua_State* l) { conRetraso(l, [] { vozCola.clear(); vozCorta(); }); return 0; }
-static int fIsSpeechPlaying2(lua_State* l) { lua_pushboolean(l, !vozActual.empty()); return 1; }
+static int fStopSpeech(lua_State* l) { conRetraso(l, [] { vozCola.clear(); vozCorta(); if (!vozRoyce.empty()) { std::string v = vozRoyce; sonidoGrupoQuita(vozGrupoR, .1f); vozRoyce.clear(); despierta(v); } }); return 0; }
+static int fIsSpeechPlaying2(lua_State* l) { lua_pushboolean(l, !vozActual.empty() || !vozRoyce.empty()); return 1; }
 static int fPauseSpeech(lua_State*) { sPausaVoz = true; return 0; }
 static int fResumeSpeech(lua_State*) { sPausaVoz = false; return 0; }
+static int fSwapSound(lua_State* l) { std::string a = sLimpia(texto(l, "Name")), b = sLimpia(texto(l, "DestinationName")); if (a != b && !a.empty() && !b.empty()) conRetraso(l, [a, b] { if (eventosSon.count(a)) sCambia[b] = a; }); return 0; }
 static int fStopSound(lua_State* l) {
     std::string n = texto(l, "Name"); float d = (float)campo(l, "Duration", .2); if (n.empty()) return 0;
     conRetraso(l, [n, d] { auto it = sUltGrupo.find(sLimpia(n)); if (it != sUltGrupo.end()) sonidoGrupoQuita(it->second, d); }); return 0;
 }
+// PauseSound / ResumeSound: el grupo se calla en el sitio y vuelve a su volumen (solo por nombre: los guiones lo usan con FocusRecovery)
+static std::map<int, std::vector<float>> sCallados;
+static int fPauseSound(lua_State* l) {
+    bool sigue = lua_toboolean(l, lua_upvalueindex(1)); std::string n = sLimpia(texto(l, "Name")); if (n.empty()) return 0;
+    conRetraso(l, [n, sigue] { auto it = sUltGrupo.find(n); if (it == sUltGrupo.end() || !voces) return; int g = it->second; const float p = 48000 * .1f / SGR;
+        if (!sigue && !sCallados.count(g)) { auto& v0 = sCallados[g]; for (int k = 0; k < SNV; k++) { Voz& v = voces[k]; bool es = v.grupo == g && v.estado == S_SUENA && !v.quitar; v0.push_back(es ? v.volA : -1); if (es) { v.volA = 0; v.volPaso = -std::max(v.vol, .01f) / p; } } }
+        else if (sigue && sCallados.count(g)) { auto& v0 = sCallados[g]; for (int k = 0; k < SNV; k++) { Voz& v = voces[k]; if (v0[k] >= 0 && v.grupo == g && v.estado == S_SUENA && !v.quitar) { v.volA = v0[k]; v.volPaso = std::max(v0[k], .01f) / p; } } sCallados.erase(g); } }); return 0;
+}
+static int fSetHelpTextId(lua_State* l) { std::vector<int> r; junta(l, r, "Id", "Ids", "Name", "Names"); std::string t = texto(l, "Text"); conRetraso(l, [r, t] { for (int c : r) if (c >= 0) rotulos[c] = t; }); return 0; }
 // capas de la musica por su nombre, y Pause (terminal abierta): la musica baja
 static int fSetSoundCueValue(lua_State* l) {
     auto n = nombresDe(l); float v = (float)campo(l, "Value", 0), d = (float)campo(l, "Duration", 0);
@@ -90,6 +108,8 @@ static int fFireWeapon(lua_State* l) {          // solo las armas de guion que c
     else if (n == "InvisibleHealSmooth") c = {300, 1, false};        // 5 % de la vida en cada paso de 1/60 s
     else if (n == "InvisibleStaminaRecover") c = {100, .5f, true};
     else if (n == "MonsterSurpriseAttack") { std::vector<int> d; junta(l, d, "DestinationId", "DestinationIds", "DestinationName", "DestinationNames"); conRetraso(l, [d] { for (int k : d) sorpresa(lugar(k)); }); return 0; }      // la espina sale de la pared (espina.cpp)
+    else if (n == "InvisibleInstantHeal") { conRetraso(l, [] { redVida = RED_VIDA; }); return 0; }
+    else if (n == "InvisibleDestealth") { conRetraso(l, [] { haunterVisto = 10; }); return 0; }      // haunter.cpp
     else { pedidas["FireWeapon " + n]++; return 0; }
     conRetraso(l, [c, n] { curas.push_back(c); curasG++; apunta("  combate: %s (vida %.0f, barra %.0f)\n", n.c_str(), redVida, barra); }); return 0;
 }
@@ -117,7 +137,7 @@ static int fGetIds(lua_State* l) {
 static int fGetActiveWeaponName(lua_State* l) { int s = (int)campo(l, "Slot", 0); if (s >= 0 && s < 4 && cartas.count(mano[s])) lua_pushstring(l, mano[s].c_str()); else lua_pushnil(l); return 1; }
 static int fGetCurrentTargetId(lua_State* l) {      // el fijado por el guion; si no, la unidad viva mas cercana a menos de 600 (alcance con el que se fija Breach())
     int k = fijado >= 0 && blanco(fijado) ? fijado : -1; float m = 600 * 600; V2 p = *G.red;
-    if (k < 0) for (size_t c = 0; c < vivas.size(); c++) if (blanco((int)c)) { V2 z = dondeDa((int)c); float dx = z.x - p.x, dy = z.y - p.y; if (dx * dx + dy * dy < m) { m = dx * dx + dy * dy; k = (int)c; } }
+    if (k < 0) PARA_VIVOS(size_t, c) if (blanco((int)c)) { V2 z = dondeDa((int)c); float dx = z.x - p.x, dy = z.y - p.y; if (dx * dx + dy * dy < m) { m = dx * dx + dy * dy; k = (int)c; } }
     lua_pushnumber(l, k >= 0 ? cosas[k].id : 0); return 1;
 }
 static int fGetWeaponDataValue(lua_State* l) {
@@ -178,6 +198,10 @@ static int fDisplayWorldText(lua_State* l) {
     t.entra = std::max(.1f, (float)campo(l, "LerpTime", .1)); t.vida = (float)campo(l, "Duration", 0);
     conRetraso(l, [t] { textosM.push_back(t); textosG++; traza(41, "texto: %.60s", t.txt.c_str()); }); return 0;
 }
+static int fUpdateWorldText(lua_State* l) {
+    std::vector<int> r; junta(l, r, "DestinationId", "DestinationIds", nullptr, nullptr); junta(l, r, "Id", "Ids", nullptr, nullptr); std::string t = texto(l, "Text"); if (t.empty()) t = texto(l, "Name"); if (r.empty()) return 0;
+    conRetraso(l, [r, t] { for (auto& x : textosM) if (x.quita < 0 && x.cosa == r[0]) { x.id = t; x.txt = textoDe(t); } }); return 0;
+}
 static int fRemoveWorldText(lua_State* l) {
     std::vector<int> r; objetivos(l, r); std::string t = texto(l, "Text"); float d = (float)campo(l, "Duration", 0);
     conRetraso(l, [r, t, d] { for (auto& x : textosM) if ((r.empty() || std::find(r.begin(), r.end(), x.cosa) != r.end()) && (t.empty() || x.id == t) && x.quita < 0) { x.quita = d; x.quitaD = std::max(.01f, d); } }); return 0;
@@ -200,6 +224,7 @@ template <class S> static void textosDibuja(S aPant, float escPant, float dt) {
         else { V2 q = lugar(t.cosa); aPant(q.x, q.y, x, y); x += t.ox * escPant; y += t.oy * escPant; }
         float e = t.esc * .5f, a = t.a * t.c[3] * (t.quita >= 0 ? t.quita / t.quitaD : 1), w = anchoTexto(fuenteGrande, s, e);
         if (t.just == 1) x -= w; else if (t.just == 2) x -= w / 2; y -= fuenteGrande.inter * e / 2;
+        if (x < 960 && x + w > 0 && w < 936) x = std::max(12.f, std::min(948 - w, x));      // si asoma, entero: la vista de la Vita es mas estrecha que la del original
         uint32_t c = 0xff000000 | (uint32_t)(t.c[2] * 255) << 16 | (uint32_t)(t.c[1] * 255) << 8 | (uint32_t)(t.c[0] * 255);
         escribe(fuenteGrande, s, x + 1, y + 1, 0xff000000, e, a * .6f); escribe(fuenteGrande, s, x, y, c, e, a);
     }
@@ -229,7 +254,10 @@ static int fCreateAreaWalls(lua_State* l) {
         if (!d.empty()) { V2 p = lugar(d[0]); for (auto& z : zonas) if (std::find(z.grupos.begin(), z.grupos.end(), n) != z.grupos.end() && enZona(z.p, p)) { id = z.id; break; } } }
     conRetraso(l, [id] { for (size_t i = 0; i < zonas.size(); i++) if (zonas[i].id == id) { zonaIdx = (int)i; paredZona = zonas[i].p; zonaT = 0; zonasG++; apunta("  combate: paredes de la zona %d\n", id); } }); return 0;
 }
-static int fDestroyAreaWalls(lua_State* l) { conRetraso(l, [] { if (!paredZona.empty()) apunta("  combate: se quitan las paredes\n"); paredZona.clear(); }); return 0; }
+static int fDestroyAreaWalls(lua_State* l) {      // con Name, solo si las que hay son de ese grupo: al acabar una pelea, los guiones quitan las de CombatArenas, y la del Sandbox es de otro
+    std::string n = texto(l, "Name"); int id = (int)campo(l, "Id", 0);
+    conRetraso(l, [n, id] { if (zonaIdx >= 0 && !paredZona.empty()) { const auto& z = zonas[zonaIdx]; if ((id && z.id != id) || (!n.empty() && std::find(z.grupos.begin(), z.grupos.end(), n) == z.grupos.end())) return; }
+        if (!paredZona.empty()) apunta("  combate: se quitan las paredes\n"); paredZona.clear(); }); return 0; }
 // APROXIMADO: el borde, una linea verde con brillo, y dos trazas que lo recorren a 800 por segundo
 template <class S> static void zonaDibuja(S aPant, float dt) {
     zonaA = std::max(0.f, std::min(1.f, zonaA + (paredZona.empty() ? -dt : dt) / .75f)); if (zonaA <= 0 || zonaIdx < 0) return;
@@ -276,11 +304,12 @@ static std::string mundoInforme() {
 }
 static void mundoPaso(float dt) { sonidoPaso(); vozPaso(); curasPaso(dt); sFiltro = fase == F_PLANEA; }
 static void registraMundo(lua_State* l) {
-    trasDanoF = trasDano; trasActivar = huevoDelMapa; cargaArenas(); cargaVidUI();
+    trasDanoF = trasDano; trasActivar = huevoDelMapa; cargaArenas(); cargaVidUI(); if (mapaActual == "Farewell01") cargaVidUI(DIR "port3/hud/VidFin.bin");
+    rotulos.clear(); sCallados.clear(); for (int k = 0; k < 2; k++) { lua_pushboolean(l, k); lua_pushcclosure(l, fPauseSound, 1); lua_setglobal(l, k ? "ResumeSound" : "PauseSound"); }
     static const luaL_Reg f[] = {{"PlaySpeech", fPlaySpeech}, {"PlaySpeechNow", fPlaySpeechNow}, {"StopSpeech", fStopSpeech}, {"IsSpeechPlaying", fIsSpeechPlaying2}, {"PauseSpeech", fPauseSpeech}, {"ResumeSpeech", fResumeSpeech},
-        {"StopSound", fStopSound}, {"SetSoundCueValue", fSetSoundCueValue}, {"GetSoundCueValue", fGetSoundCueValue}, {"GetMixingId", fGetMixingId}, {"AddTriggerThings", fAddTriggerThings}, {"RemoveTriggerThings", fRemoveTriggerThings},
+        {"StopSound", fStopSound}, {"SwapSound", fSwapSound}, {"SetHelpTextId", fSetHelpTextId}, {"SetSoundCueValue", fSetSoundCueValue}, {"GetSoundCueValue", fGetSoundCueValue}, {"GetMixingId", fGetMixingId}, {"AddTriggerThings", fAddTriggerThings}, {"RemoveTriggerThings", fRemoveTriggerThings},
         {"FireWeapon", fFireWeapon}, {"SetInvulnerable", fSetInvulnerable}, {"SetVulnerable", fSetVulnerable}, {"GetHealthFraction", fGetHealthFraction2}, {"GetIds", fGetIds}, {"GetActiveWeaponName", fGetActiveWeaponName},
         {"GetCurrentTargetId", fGetCurrentTargetId}, {"GetWeaponDataValue", fGetWeaponDataValue}, {"GetUnitDataValue", fGetUnitDataValue}, {"IsHatchedFromEgg", fIsHatchedFromEgg}, {"ShakeScreen", fShakeScreen}, {"AdjustFrame", fAdjustFrame},
-        {"DisplayWorldText", fDisplayWorldText}, {"RemoveWorldText", fRemoveWorldText}, {"GetEnclosingMapArea", fGetEnclosingMapArea}, {"CreateAreaWalls", fCreateAreaWalls}, {"DestroyAreaWalls", fDestroyAreaWalls}, {"AddToGroup", fAddToGroup2}, {"RemoveFromGroup", fRemoveFromGroup2}, {nullptr, nullptr}};
+        {"DisplayWorldText", fDisplayWorldText}, {"RemoveWorldText", fRemoveWorldText}, {"UpdateWorldText", fUpdateWorldText}, {"GetEnclosingMapArea", fGetEnclosingMapArea}, {"CreateAreaWalls", fCreateAreaWalls}, {"DestroyAreaWalls", fDestroyAreaWalls}, {"AddToGroup", fAddToGroup2}, {"RemoveFromGroup", fRemoveFromGroup2}, {nullptr, nullptr}};
     for (auto* r = f; r->name; r++) lua_register(l, r->name, r->func);
 }

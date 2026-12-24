@@ -1,13 +1,14 @@
 // Videos de la interfaz (VidUI.bin, de videoui.py): cada uno en DXT5 con LZ4, entero en memoria; como mucho uno por hueco (0 terminal, 1 resumen de pelea). Codigo propio.
 struct VidUI { std::string nom; int w, h, n; std::vector<uint32_t> pos; std::vector<uint8_t> d; };
 struct VidToca { int v = -1, img = -1, tx = 0; float t = 0, dura = 1, cx = 0, cy = 0; bool queda = true; GLuint tex[2] = {0, 0}; };
-static std::vector<VidUI> vidUIs; static VidToca vidHueco[2]; static int vidG = 0;
-static void cargaVidUI() {
-    FILE* f = fopen(DIR "port3/hud/VidUI.bin", "rb"); if (!f) { nota("no esta VidUI.bin: terminal y resumen sin su fondo\n"); return; }
+static std::vector<VidUI> vidUIs; static VidToca vidHueco[3];      // 2: fondo de la pantalla de fin
+ static int vidG = 0;
+static void cargaVidUI(const char* ruta = DIR "port3/hud/VidUI.bin") {
+    size_t de0 = vidUIs.size(); FILE* f = fopen(ruta, "rb"); if (!f) { nota("no esta VidUI.bin: terminal y resumen sin su fondo\n"); return; }
     char m[4]; uint32_t n = 0; if (fread(m, 1, 4, f) != 4 || memcmp(m, "VUI1", 4) || fread(&n, 4, 1, f) != 1) { fclose(f); return; }
     std::vector<uint32_t> tam; size_t tot = 0;
     for (uint32_t i = 0; i < n; i++) { char nm[48]; uint32_t c[4]; if (fread(nm, 1, 48, f) != 48 || fread(c, 4, 4, f) != 4) break; nm[47] = 0; VidUI v; v.nom = nm; v.w = c[0]; v.h = c[1]; v.n = c[2]; tam.push_back(c[3]); vidUIs.push_back(v); tot += c[3]; }
-    for (size_t i = 0; i < vidUIs.size(); i++) { VidUI& v = vidUIs[i]; v.pos.resize(v.n + 1); v.d.resize(tam[i] - 4 * (v.n + 1));
+    for (size_t i = de0; i < vidUIs.size(); i++) { VidUI& v = vidUIs[i]; v.pos.resize(v.n + 1); v.d.resize(tam[i - de0] - 4 * (v.n + 1));
         if (fread(v.pos.data(), 4, v.n + 1, f) != (size_t)v.n + 1 || fread(v.d.data(), 1, v.d.size(), f) != v.d.size()) { nota("VidUI.bin cortado\n"); vidUIs.clear(); break; } }
     fclose(f); nota("%d videos de interfaz, %.1f MB\n", (int)vidUIs.size(), tot / 1048576.);
 }

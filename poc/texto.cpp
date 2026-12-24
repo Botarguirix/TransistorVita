@@ -45,6 +45,7 @@ static uint32_t utf8(const char*& s) {
 struct VUI { float x, y, u, v; uint32_t c; };
 static std::vector<VUI> vui; static std::vector<std::pair<GLuint, int>> lotesUI; static GLuint pUI, bufUI, texBlanca;
 static const char* vsUI = "attribute vec3 aPos; attribute vec2 aUV; attribute vec4 aCol; varying vec2 vUV; varying vec4 vC; void main() { gl_Position = vec4(aPos.x / 480.0 - 1.0, 1.0 - aPos.y / 272.0, 0.0, 1.0); vUV = aUV; vC = aCol; }";
+static const char* vsMU = "attribute vec3 aPos; attribute vec2 aUV; attribute vec4 aCol; varying vec2 vUV; varying vec4 vC; uniform float uZ; void main() { gl_Position = vec4(aPos.x / 480.0 - 1.0, 1.0 - aPos.y / 272.0, uZ, 1.0); vUV = aUV; vC = aCol; }";
 static const char* fsUI = "precision mediump float; varying vec2 vUV; varying vec4 vC; uniform sampler2D tex; void main() { gl_FragColor = texture2D(tex, vUV) * vC; }";
 static void cuadroUI(GLuint t, float x0, float y0, float x1, float y1, float u0, float v0, float u1, float v1, uint32_t c) {
     if (lotesUI.empty() || lotesUI.back().first != t) lotesUI.push_back({t, 0});
@@ -78,6 +79,21 @@ static void iniciaUI() {
 }
 #include <set>
 static std::set<GLuint> sinPremult;      // texturas con el color sin multiplicar por el alfa (los .vta)
+// unidades dentro de la escena (capaMundo): los mismos cuadros, en lista aparte y con el pie de cada una para saber que las tapa
+static std::vector<VUI> vMun; static std::vector<std::pair<GLuint, int>> lotesMun; static std::vector<std::pair<float, float>> pieMun; static GLuint pMU, bufMU; static GLint uZMU;
+template <class F> static void enMundo(float x, float y, F f) {
+    std::swap(vui, vMun); std::swap(lotesUI, lotesMun); lotesUI.push_back({0, 0}); f(); pieMun.resize(lotesUI.size(), {x, y}); std::swap(vui, vMun); std::swap(lotesUI, lotesMun);
+}
+static void enviaMundo(const std::function<float(float, float)>& z) {
+    if (vMun.empty()) { lotesMun.clear(); pieMun.clear(); return; }
+    if (!pMU) { pMU = programa(vsMU, fsUI); glGenBuffers(1, &bufMU); uZMU = glGetUniformLocation(pMU, "uZ"); }
+    glUseProgram(pMU); glEnable(GL_BLEND); glBindBuffer(GL_ARRAY_BUFFER, bufMU); glBufferData(GL_ARRAY_BUFFER, vMun.size() * sizeof(VUI), vMun.data(), GL_DYNAMIC_DRAW);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(VUI), (void*)0); glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(VUI), (void*)8); glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(VUI), (void*)16);
+    int i0 = 0; for (size_t k = 0; k < lotesMun.size(); k++) { auto& L = lotesMun[k]; if (!L.second) continue;
+        glUniform1f(uZMU, z(pieMun[k].first, pieMun[k].second)); glBlendFuncSeparate(sinPremult.count(L.first) ? GL_SRC_ALPHA : GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+        glBindTexture(GL_TEXTURE_2D, L.first); glDrawArrays(GL_TRIANGLES, i0, L.second); i0 += L.second; }
+    vMun.clear(); lotesMun.clear(); pieMun.clear();
+}
 static void enviaUI() {          // se llama desde dibuja(), tras componer la escena y antes de mostrar el fotograma
     if (vui.empty()) return;
     glUseProgram(pUI); glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);

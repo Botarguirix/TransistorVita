@@ -3,9 +3,12 @@
 P=$(cd "$(dirname "$0")" && pwd); E=${VITA3K:-/e/Vita3k}; D=$E/ux0/data/transistor_poc; M=$1; S=${2:-40}; O=$P/build/v3k; mkdir -p "$O" "$D/mapas" "$D/capturas" "$D/save"
 [ -f "$P/build/juego.bin" ] || { echo "falta poc/build/juego.bin"; exit 1; }
 V=$(find "$P" -maxdepth 1 \( -name "*.cpp" -o -name "*.h" \) -newer "$P/build/juego.bin"); [ -z "$V" ] || { echo "juego.bin es mas viejo que:" $V "(compilar antes; mirar build/ninja.log)"; exit 1; }
-cp "$P/build/juego.bin" "$E/ux0/app/TRSV00001/eboot.bin"
+cp "${BIN:-$P/build/juego.bin}" "$E/ux0/app/TRSV00001/eboot.bin"
 for m in ${MAPAS:-$M}; do [ -d "$P/../work/mapas/$m" ] && mkdir -p "$D/mapas/$m" && cp -u "$P/../work/mapas/$m/"*.{bin,lub,txt} "$D/mapas/$m/"; [ -d "$P/../work/son/$m" ] && cp -un "$P/../work/son/$m/"*.ogg "$D/port3/son/" 2>/dev/null; done
-cp -u "$P/build_pc/datos/port3/"{Anims*.txt,*.vta} "$D/port3/"      # animaciones de Red que se han ido anadiendo
+cp -u "$P/build_pc/datos/port3/"{Anims*.txt,VideosRed.txt,*.vta} "$D/port3/"      # animaciones de Red que se han ido anadiendo
+cp -u "$P/build_pc/datos/port3/fx/FxGolpes.bin" "$D/port3/fx/"; cp -u "$P/build_pc/datos/port3/hud/IA4.txt" "$D/port3/hud/"
+cp -u "$P/build_pc/datos/port3/hud/VidFin.bin" "$D/port3/hud/"      # fondo de la pantalla de fin
+cp -u "$P/build_pc/datos/port3/hud/"{Hud3.bin,Cartas.txt} "$D/port3/hud/"      # iconos de funciones y limitadores
 rm -f "$D/resultado_escena.txt" "$D/mapa.txt" "$D"/capturas/*.raw; [ "$M" = partida ] || { echo "$M" > "$D/mapa.txt"; }
 echo "$S ${3:-0} ${4:-10}" > "$D/prueba.txt"
 rm -rf "$D/recorridos"; [ -n "$RECORRIDO" ] && cp -r "$P/recorridos" "$D/recorridos"      # RECORRIDO=1: el piloto juega el mapa solo (recorrido.cpp)

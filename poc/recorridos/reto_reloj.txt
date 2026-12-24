@@ -1,0 +1,4 @@
+espera 5
+usa 40000
+pelea EnemyA
+espera 25

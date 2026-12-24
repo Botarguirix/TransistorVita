@@ -1,0 +1,12 @@
+# Farewell01: el epilogo
+espera 25
+usa 40020
+espera 16
+usa 40025
+espera 16
+usa 40029
+espera 16
+usa 40019
+espera 20
+usa 40015
+espera 420

@@ -1,0 +1,7 @@
+espera 8
+usa 190102
+equipa ya
+cierra ya
+pelea EnemyA
+espera 5
+pelea EnemyB

@@ -10,6 +10,7 @@ if not defined B (
   pause
   exit /b 1
 )
+set "MSYS2_PATH_TYPE=inherit"
 set "MSYSTEM=UCRT64"
 set "CHERE_INVOKING=1"
 "%B%" -lc "bash \"$(cygpath -u '%~dp0')poc/convertir.sh\" %*"

@@ -86,7 +86,7 @@ static void mascaraPaso(float dt) {
 // dano en una elipse (radio, radio*radioY) a las unidades y obstaculos con vida; con 'tanda', cada uno una vez por Spark (NoDamageOverlap)
 static void danaEnArea(V2 o, float radio, float radioY, float dano, int tanda, const char* arma) {
     if (radio <= 0 || dano <= 0) return;
-    for (size_t c = 0; c < vivas.size(); c++) {
+    PARA_VIVOS(size_t, c) {
         if (!blanco((int)c) && !obsViva((int)c)) continue;
         V2 z = dondeDa((int)c); float dx = z.x - o.x, dy = (z.y - o.y) / std::max(radioY, .01f), r = radio + radioDe((int)c) * .5f;
         if (dx * dx + dy * dy > r * r) continue;
@@ -121,14 +121,14 @@ static void disparaSpark(V2 p, float ang, int objetivo) {
     apunta("  combate: Spark() hacia %.0f grados%s\n", ang * 57.2958f, objetivo >= 0 ? " (fijado)" : "");
 }
 static void bouncePaso(float dt);      // mas abajo
-static void poderesPaso(float dt) {
-    bouncePaso(dt); mascaraPaso(dt);
+static void poderesPaso(float dt, float dtMundo) {
+    bouncePaso(dt); mascaraPaso(dtMundo);
     for (size_t i = 0; i < poderProys.size(); i++) { PoderProy& q = poderProys[i]; if (!q.vivo) continue;
         float st = q.vel * dt; q.p.x += q.d.x * st; q.p.y += q.d.y * st; q.falta -= st;
         if (q.hija) { q.vz -= 1024 * dt * 2; q.z = std::max(0.f, q.z + q.vz * dt); if (q.falta <= 0) { PoderProy c = q; estallaSpark(c); poderProys[i].vivo = false; } continue; }
         bool choca = q.falta <= 0;
         if (!choca) { V2 e = empuje(q.p); choca = e.x * e.x + e.y * e.y > 4; }                         // CheckObstacleImpact
-        if (!choca) for (size_t c = 0; c < vivas.size() && !choca; c++) if (blanco((int)c) || obsViva((int)c)) {      // CheckUnitImpact
+        if (!choca) PARA_VIVOS_SI(size_t, c, !choca) if (blanco((int)c) || obsViva((int)c)) {      // CheckUnitImpact
             V2 z = dondeDa((int)c); float dx = z.x - q.p.x, dy = z.y - q.p.y, r = radioDe((int)c); if (dx * dx + dy * dy < r * r) choca = true; }
         if (choca) { PoderProy c = q; estallaSpark(c); poderProys[i].vivo = false; }
     }
@@ -149,12 +149,12 @@ static void bouncePaso(float dt) {
         // APROXIMADO: con objetivo vivo, el proyectil lo persigue (asi salta de uno a otro); sin el, recto
         if (q.obj >= 0 && (uniViva(q.obj) || obsViva(q.obj))) { V2 z = dondeDa(q.obj); float dx = z.x - q.p.x, dy = z.y - q.p.y, L = std::max(1.f, sqrtf(dx * dx + dy * dy)); q.d = {dx / L, dy / L}; }
         float st = q.vel * dt; q.p.x += q.d.x * st; q.p.y += q.d.y * st; q.falta -= st;
-        int toca = -1; for (size_t c = 0; c < vivas.size() && toca < 0; c++) if ((int)c != q.ultimo && (blanco((int)c) || obsViva((int)c))) {
+        int toca = -1; PARA_VIVOS_SI(size_t, c, toca < 0) if ((int)c != q.ultimo && (blanco((int)c) || obsViva((int)c))) {
             V2 z = dondeDa((int)c); float dx = z.x - q.p.x, dy = z.y - q.p.y, r = radioDe((int)c); if (dx * dx + dy * dy < r * r) toca = (int)c; }
         if (toca >= 0) {
             golpe(toca, q.dano, false, "Bounce()"); suenaEn("SFX/Player Sounds/Weapon_Jumper_Ricco", q.p.x, q.p.y);
             int sig = -1; float mejor = bD.rSalto * bD.rSalto;          // el siguiente: la unidad viva mas cercana (no la recien tocada)
-            if (q.saltos > 0) for (size_t c = 0; c < vivas.size(); c++) if ((int)c != toca && blanco((int)c)) { float dx = cosas[c].x - q.p.x, dy = cosas[c].y - q.p.y, d2 = dx * dx + dy * dy; if (d2 < mejor) { mejor = d2; sig = (int)c; } }
+            if (q.saltos > 0) PARA_VIVOS(size_t, c) if ((int)c != toca && blanco((int)c)) { float dx = cosas[c].x - q.p.x, dy = cosas[c].y - q.p.y, d2 = dx * dx + dy * dy; if (d2 < mejor) { mejor = d2; sig = (int)c; } }
             if (sig >= 0) { q.obj = sig; q.ultimo = toca; q.saltos--; q.dano *= bD.mDano; q.vel *= bD.mVel; q.esc *= bD.mEsc; q.falta = bD.rSalto + 100; rebotesG++; }
             else { q.vivo = false; if (!bD.grFuera.empty()) fxPonEn(bD.grFuera, q.p.x, q.p.y); }
         } else if (q.falta <= 0) { q.vivo = false; if (!bD.grFuera.empty()) fxPonEn(bD.grFuera, q.p.x, q.p.y); }
@@ -192,7 +192,7 @@ static V2 pasoBlink(V2 p, float dt) {          // devuelve donde queda Red
     float hecho = sqrtf((q.x - p.x) * (q.x - p.x) + (q.y - p.y) * (q.y - p.y)); blinkE.falta -= st;
     if (blinkE.falta <= 0 || hecho < st * .3f) {        // llega (o una pared lo para)
         blinkE.activo = false; if (!d.grEstalla.empty()) fxPonEn(d.grEstalla, q.x, q.y);
-        for (size_t c = 0; c < vivas.size(); c++) if (uniViva((int)c)) { float dx = cosas[c].x - q.x, dy = (cosas[c].y - q.y) / std::max(d.radioY, .01f);
+        PARA_VIVOS(size_t, c) if (uniViva((int)c)) { float dx = cosas[c].x - q.x, dy = (cosas[c].y - q.y) / std::max(d.radioY, .01f);
             if (dx * dx + dy * dy < d.radio * d.radio) { float L = std::max(1.f, sqrtf(dx * dx + dy * dy)); V2 np = mueve({cosas[c].x, cosas[c].y}, {dx / L * d.empuje * .15f, dy / L * d.empuje * .15f}); cosas[c].x = np.x; cosas[c].y = np.y; } }      // APROXIMADO: el empujon como un desplazamiento de 0,15 s a ImpactVelocity
         apunta("  combate: Blink llega a (%.0f, %.0f)\n", q.x, q.y);
     }

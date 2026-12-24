@@ -14,9 +14,14 @@ l $S/port1/AnimsPoderes.txt $D/port3/AnimsPoderes.txt
 l $S/port1/AnimsCanto.txt $D/port3/AnimsCanto.txt
 l $S/port1/AnimsSinChaqueta.txt $D/port3/AnimsSinChaqueta.txt
 l $S/port1/AnimsEspina.txt $D/port3/AnimsEspina.txt
+l $S/port1/AnimsCuna.txt $D/port3/AnimsCuna.txt
+l $S/port1/AnimsDuelo.txt $D/port3/AnimsDuelo.txt
+l $S/port1/AnimsFinal.txt $D/port3/AnimsFinal.txt
+for f in AnimsFunciones AnimsGuion VideosRed; do l $S/port1/$f.txt $D/port3/$f.txt; done
 l $S/video/MuseBlink_67.vta $D/port3/MuseBlink.vta
 l $S/port1/Bloom.txt $D/port3/Bloom.txt
 l $S/port1/Fx_Welcome01l.bin $D/port3/fx/Fx_Welcome01l.bin
+l $S/port1/FxGolpes.bin $D/port3/fx/FxGolpes.bin
 l $S/mapas2/Welcome01_choques_ids.bin $D/port3/Welcome01_choques_ids2.bin
 l $S/mapas2/Welcome01.bin $D/port3/Welcome01_choques2.bin
 for s in RalewaySemiBold22.fnt RalewaySemiBold32.fnt Textos.es.txt; do l $S/fuentes/$s $D/port3/fuentes/$s; done
@@ -29,6 +34,7 @@ l $S/son/Sonidos.txt $D/port3/son/Sonidos11.txt
 l $S/son/Paquete11.pak $D/port3/son/Paquete11.pak
 l $S/hud/Arenas.txt $D/port3/hud/Arenas.txt
 l $S/term/VidUI.bin $D/port3/hud/VidUI.bin
+l $S/term/VidFin.bin $D/port3/hud/VidFin.bin
 for f in $S/son/*.ogg; do l $f $D/port3/son/$(basename $f); done
 # videos de Red al 67 %: los de andar en port1, el resto (guion y ataque) en port3
 for f in $S/video/*_50.vta; do l $f $D/port3/$(basename $f _50.vta).vta; done      # jefes

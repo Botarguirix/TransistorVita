@@ -32,6 +32,9 @@ def atributos(n):
         t = x.find('Thing')
         if t is not None:
             for k, val in t.attrib.items(): r['Thing.' + k] = val
+        t = x.find('Life')
+        if t is not None:
+            for k, val in t.attrib.items(): r['Life.' + k] = val
     return r
 
 def lista(n, tag, limpia):

@@ -21,7 +21,14 @@ REC, DONDE = manifiestos(C)
 # Cartas.txt (junto a la salida): "carta icono" de cada una, con el icono en minusculas como lo busca hud.cpp
 import os, re
 _pw = open(os.path.join(C, 'Game', 'Weapons', 'PlayerWeapons.xml'), encoding='utf-8-sig').read()
-CARTAS = [(m.group(1), re.search(r'Icon="([^"]+)"', m.group(0)).group(1).replace('\\\\', '\\')) for m in re.finditer(r'<Weapon\s+Name="([^"]+)"[^>]*>', _pw) if 'Icon="GUI\\\\Icons\\\\Powers' in m.group(0)]
+CARTAS = []
+for m in re.finditer(r'<Weapon\s([^>]*)>', _pw):
+    n, ic = re.search(r'\bName="([^"]+)"', m.group(1)), re.search(r'\bIcon="(GUI\\\\Icons\\\\Powers[^"]+)"', m.group(1))
+    if n and ic: CARTAS.append((n.group(1), ic.group(1).replace('\\\\', '\\')))
+if not any(n == 'Summon' for n, _ in CARTAS): CARTAS.append(('Summon', 'GUI\\Icons\\Powers\\power_summon'))
+# limitadores: cada uno, con el icono dorado de su enemigo
+CARTAS += [(n, 'GUI\\Icons\\Limiters\\limiter_icon_%s_gold' % e) for n, e in (('Egg_Shield', 'speeder'), ('Egg_HatchTime', 'priest'), ('Egg_HatchExplosion', 'demolisher'), ('Egg_MultiSpawn', 'popper'), ('Egg_FakeSpawn', 'zoner'),
+    ('Limiter_DeathPenalty', 'suppressor'), ('Limiter_SupplyPenalty', 'shielder'), ('Limiter_NoRecycles', 'flusher'), ('Limiter_NoAutoFocus', 'lobber'), ('Limiter_EscalatingFights', 'haunter'))]
 for _, ic in CARTAS:
     if ic not in IMGS: IMGS.append(ic)
 with open(os.path.join(os.path.dirname(SAL) or '.', 'Cartas.txt'), 'w', newline='\n') as _f:

@@ -15,7 +15,7 @@ static float medio(const Attrs& p, const char* a, const char* b) { return (num(p
 static bool zonaEspina(V2 en, float rx, float ry, float dano, float empuje, const char* arma, bool todos, float porObs) {
     float dx = oidoRed.x - en.x, dy = oidoRed.y - en.y, ex = dx / (rx + RED_RADIO), ey = dy / (ry + RED_RADIO); bool da = ex * ex + ey * ey < 1;
     if (da) { float L = std::max(1.f, hypotf(dx, dy)); danaRed(dano); redEmpuje.x += dx / L * std::min(empuje, 2500.f); redEmpuje.y += dy / L * std::min(empuje, 2500.f); apunta("  combate: %s da a Red (%.1f)\n", arma, dano); }      // APROXIMADO: el empujon, con tope
-    if (todos) for (int k = 0; k < (int)vivas.size(); k++) { bool o = obsViva(k); if (!o && (!uniViva(k) || esEspina(k))) continue; float x = (cosas[k].x - en.x) / rx, y = (cosas[k].y - en.y) / ry; if (x * x + y * y > 1) continue;
+    if (todos) PARA_VIVOS(int, k) { bool o = obsViva(k); if (!o && (!uniViva(k) || esEspina(k))) continue; float x = (cosas[k].x - en.x) / rx, y = (cosas[k].y - en.y) / ry; if (x * x + y * y > 1) continue;
         if (o) danaObstaculo(k, dano * porObs); else golpe(k, dano, false, arma); }
     return da;
 }
@@ -61,7 +61,7 @@ static void cabeza(int c, float dt, V2 red) {
     if (e.huevos > 0 && (e.huevosT -= dt) <= 0) {
         e.huevosT = num(B, "ProjectileInterval", .1f); e.huevos--; const Attrs& Q = iaProys["MonsterBreath"]; std::string hn = txt(Q, "SpawnOnDetonate"); int h = -1; for (size_t i = 0; i < huevoTipos.size(); i++) if (huevoTipos[i].nom == hn) h = (int)i;
         if (h >= 0) { float a = azarEntre(0, 6.2831853f), r = azarEntre(80, 380); V2 p = red; for (float s = 0; s < r; s += 24) p = mueve(p, {cosf(a) * 24, -sinf(a) * 24});
-            int k = nuevaCosa(hn, {}, p.x, p.y, 2); if (k >= 0) { Viva& q = vivas[k]; q.huevo = h; q.nace = huevoTipos[h].tNace; q.aire = true; q.vz = azarEntre(600, 1000); fxPon(huevoTipos[h].grSale.empty() ? huevoTipos[h].gr : huevoTipos[h].grSale, k); } }
+            int k = nuevaCosa(hn, {}, p.x, p.y, 2); if (k >= 0) { anotaVivo(k); Viva& q = vivas[k]; q.huevo = h; q.nace = huevoTipos[h].tNace; q.aire = true; q.vz = azarEntre(600, 1000); fxPon(huevoTipos[h].grSale.empty() ? huevoTipos[h].gr : huevoTipos[h].grSale, k); } }
     }
     Viva& v = vivas[c]; e.t += dt; if (e.rec > 0) e.rec -= dt;          // vivas puede haber crecido
     if (!ve) { e.est = 0; return; }
