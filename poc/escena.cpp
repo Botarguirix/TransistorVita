@@ -128,6 +128,13 @@ static void cambiaCapa(int i, int c) {
     for (; j < obs.size(); j++) { if ((int)j == i || puesto.count((int)j)) continue; int d = capaOrden(capas[j]), e = capaOrden(c); if (d > e || (d == e && c == 6 && obs[j].pad > obs[i].pad)) break; }
     puesto[i] = (float)j - .5f + 1e-3f * (puesto.size() % 400);
 }
+// lo que un guion mueve cambia de sitio en el orden de dibujo: dentro de la capa 6 se ordena por altura (pad)
+static void reordena(int i, float dy) {
+    static std::unordered_map<int, float> pendiente; obs[i].pad += dy;
+    if (capas[i] != 6 || fabsf(pendiente[i] += dy) < 24) return; pendiente[i] = 0; puesto.erase(i); size_t j = 0;      // solo cuando se ha movido lo bastante
+    for (; j < obs.size(); j++) { if ((int)j == i || puesto.count((int)j)) continue; int d = capaOrden(capas[j]); if (d > 6 || (d == 6 && obs[j].pad > obs[i].pad)) break; }
+    puesto[i] = (float)j - .5f + 1e-3f * (puesto.size() % 400);
+}
 static Malla teje(const Ob& o, float a0, float b0, float a1, float b1) {
     float w = hypotf(o.e[2] - o.e[0], o.e[3] - o.e[1]) * (a1 - a0), h = hypotf(o.e[4] - o.e[0], o.e[5] - o.e[1]) * (b1 - b0);
     Malla k; k.ini = ve.size(); k.nx = std::min(6, std::max(1, (int)(w / 256 + .5f))); k.ny = std::min(6, std::max(1, (int)(h / 256 + .5f)));

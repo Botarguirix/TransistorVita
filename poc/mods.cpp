@@ -1,6 +1,6 @@
 // Menu MODS del port (hito 8; se incluye en juego.cpp despues de hud.cpp). START lo abre y lo cierra; el juego se para mientras.
 // Opciones: fuente (la original o una .ttf), subtitulos, tamano de los subtitulos, vista (cercana o la del original) y salir.
-// Se guardan en save/mods.ini. Apagadas (fuente original, subtitulos al 100 %, vista cercana), el juego no cambia.
+// Se guardan en save/mods.ini. Apagadas (fuente original, subtitulos al 100 %, vista original), el juego no cambia.
 //
 // Fuentes .ttf: las 15 libres (SIL OFL 1.1) que van en el VPK (app0:fuentes/) y las que el jugador ponga en fuentes/ de la carpeta
 // de datos. La original sigue dando todas las medidas (alto de linea y avance de cada letra), asi que ningun texto cambia de sitio:
@@ -22,7 +22,7 @@
 struct FuenteTtf { std::string nom, ruta; };
 static std::vector<FuenteTtf> ttfs;                 // por orden: las del VPK y luego las del jugador, cada grupo por nombre
 static Fuente origChica, origGrande;                // las originales tal como se cargaron
-static int modFuente = 0, modSubs = 1, modSubTam = 0, modVista = 0;     // modSubTam: 0 = 100 %, 1 = 125 %, 2 = 150 %; modVista: 0 cercana, 1 original
+static int modFuente = 0, modSubs = 1, modSubTam = 0, modVista = 1;     // modSubTam: 0 = 100 %, 1 = 125 %, 2 = 150 %; modVista: 0 cercana, 1 original
 static bool modsAbierto = false, modsSalir = false, modsNueva = false, modsSeguro = false;      /* modsSeguro: partida nueva pedida una vez; se confirma con otra X */ static int modsFila = 0; static float modsA = 0;
 static std::string modsAviso; static float modsAvisoT = 0;
 

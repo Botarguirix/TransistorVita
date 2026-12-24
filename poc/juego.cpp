@@ -278,7 +278,7 @@ int main() {
                 else if (!bloq && e >= 0) {
                     float dx = cosas[e].x - p.x, dy = cosas[e].y - p.y, dd = sqrtf(dx * dx + dy * dy), cerca = vivas[e].huevo >= 0 ? 10 : vivas[e].obs >= 0 ? 150 : 180;
                     if (dd > cerca) { float a = atan2f(-dy, dx); sx = cosf(a); sy = sinf(a); }
-                    else if (vivas[e].huevo < 0 && (pX += dt) >= .9f) { pX = 0; nuevo |= SCE_CTRL_CROSS; }
+                    else if (vivas[e].huevo < 0 && (pX += dt) >= .9f) { pX = 0; nuevo |= SCE_CTRL_CROSS; ang = cosm = angulo(atan2f(-dy, dx)); }      // se gira hacia el, como con la palanca
                 }
             } else if (piloto == 4 || piloto == 5) {
                 // 4: ir a 40161 y usarlo (OnUsed 40161 enciende EnemyL y el guion pone Turn() solo). 5: el tutorial de Turn() y la pelea con EnemyL
@@ -542,7 +542,7 @@ int main() {
         if ((nuevo & bBreach) && fase == F_PLANEA && !G.sinMando && puedeBreach()) { if (sx || sy) ang = angulo(atan2f(sy, sx)); apuntaBreach(p, ang, true); cosm = ang; turnoAtaca(p, ang, 1); nuevo &= ~bBreach; }
         static int armaR = 0; static float tCarga = 0;
         if ((nuevo & bBreach) && (fase == F_NADA || (fase == F_RECUPERA && mejDe("Snipe", "Blink"))) && !crash && aCarga >= 0 && aFuego >= 0 && banderas["PlayerArmed"] && puedeBreach() && controlSi("Attack2") && !G.sinMando && !G.redVa && !(ag >= 0 && animsG[ag].bloquea)) {
-            if (sx || sy) ang = angulo(atan2f(sy, sx)); apuntaBreach(p, ang); cosm = ang; crash = 1; armaR = 1; tCarga = 0; ag = aCarga; paso = 0; tPaso = 0; quitaMascara("Breach()");
+            if (sx || sy) ang = angulo(atan2f(sy, sx)); apuntaBreach(p, ang); cosm = ang; crash = 1; armaR = 1; tCarga = 0; ag = aCarga; paso = 0; tPaso = 0; quitaMascara("Breach()"); fxPon("ChargeSword", -1);      // ChargeFx de Snipe
             sonidoToca("SFX/Player Sounds/Weapon_Snipe_Charge", C_EFECTO, false);
         }
         if ((nuevo & bCrash) && (fase != F_RECUPERA || mejDe("Slam", "Blink")) && fase != F_EJECUTA && !crash && aCarga >= 0 && aFuego >= 0 && banderas["PlayerArmed"] && puedeCrash() && !G.sinMando && !G.redVa && !(ag >= 0 && animsG[ag].bloquea) && !(bCrash == SCE_CTRL_CROSS && hayUsable(p))) {
@@ -619,7 +619,7 @@ int main() {
         if (angAt >= 0 && armaAt >= FN_ARMA0) { int f = armaAt - FN_ARMA0; ang = cosm = angAt; funAnima(f, true); funEmpieza(f, ang, objetivoDe(p, ang, funs[f].d.alcanceFijar, funs[f].arcoPlan), true); angAt = -1; }      // las demas, planeadas
         if (angAt >= 0 && armaAt == 3) { ang = cosm = angAt; if (aBlinkSale >= 0) { ag = aBlinkSale; paso = 0; tPaso = 0; } empiezaBlink(p, ang); angAt = -1; }       // Blink planeado: pasoBlink lleva a Red
         if (angAt >= 0) {               // un ataque planeado: empieza su carga en su punto; el resto (fuego y vuelta) lo hace la maquina de siempre, a 6x
-            ang = cosm = angAt; crash = 1; armaR = armaAt; tCarga = 0; ag = aCarga; paso = 0; tPaso = 0; quitaMascara(armaAt ? "Breach()" : "Crash()");
+            ang = cosm = angAt; crash = 1; armaR = armaAt; tCarga = 0; ag = aCarga; paso = 0; tPaso = 0; quitaMascara(armaAt ? "Breach()" : "Crash()"); if (armaAt) fxPon("ChargeSword", -1);
             sonidoToca(armaAt ? "SFX/Player Sounds/Weapon_Snipe_Charge" : "SFX/Player Sounds/Weapon_Slam_Charge", C_EFECTO, false);
         }
         // el angulo dibujado sigue al real a 1340 grados/s por el camino corto

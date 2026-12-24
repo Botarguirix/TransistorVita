@@ -233,7 +233,7 @@ static int fTeleport(lua_State* l) {
             for (int c : q) { V2 u = lugar(c); u.x += p.x - m.x; u.y += p.y - m.y; if (c < 0) { *G.red = u; G.redVa = false; } else ponLugar(c, u); } });
         return 0;
     }
-    conRetraso(l, [q, p] { for (int c : q) if (c < 0) { *G.red = p; G.redVa = false; } else if (cosas[c].dib < 0) ponLugar(c, p); else { cosas[c].x = p.x; cosas[c].y = p.y; } });      // Red: el Move que llevaba se acaba (zzFloorChanger)
+    conRetraso(l, [q, p] { for (int c : q) if (c < 0) { *G.red = p; G.redVa = false; } else ponLugar(c, p); });      // el dibujo va con la cosa (el cuerpo de la plaza, 40157)      // Red: el Move que llevaba se acaba (zzFloorChanger)
     return 0;
 }
 static int fLockCamera(lua_State* l) {
@@ -422,6 +422,7 @@ static void ponLugar(int c, V2 p) {
     int d = k.dib; if (d < 0) return;
     Ob& o = obs[d]; if (!limOrig.count(d)) { limOrig[d] = {lim[d], {o.x, o.y}}; sueltaCelda(d); }
     o.x += p.x - ox; o.y += p.y - oy;           // el objeto de dibujo sigue a la cosa (pueden no coincidir: z, pies)
+    reordena(d, p.y - oy);
     const LimOrig& b = limOrig[d]; lim[d] = b.r; lim[d].x += (int)(o.x - b.o.x); lim[d].y += (int)(o.y - b.o.y);
 }
 static int fMove(lua_State* l) {

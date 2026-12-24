@@ -41,7 +41,8 @@ for m in re.finditer(r'\bRiser\(\s*\w+\s*,\s*"([^"]+)"', gui):
 if re.search(r'(?<!function )\bTrace(Ready|Integrate)\(', gui.replace('function TraceReady', '').replace('function TraceIntegrate', '')): pedidas.add('CardCube')      # el cubo de datos que entra en el Transistor
 # las de Crash() (PlayerWeapons.xml, Slam: StartFx y los Effect BackFx/FrontFx del aturdido)
 # y las de Breach() (Snipe: Graphic SnipeProjectileA con su rastro, StartFx SnipeImpact)
-for n in ['SlamFlash', 'DebuffBack', 'DebuffFront', 'SnipeProjectileA', 'SnipeProjectileTrailA', 'SnipeImpact']:
+for n in ['SlamFlash', 'DebuffBack', 'DebuffFront', 'SnipeProjectileA', 'SnipeProjectileTrailA', 'SnipeImpact', 'ChargeSword', 'SnipeProjectileTrailB',
+          'SlamProjectileA', 'SlamProjectileTrail', 'SlamProjectileTrailB']:
     if n in A: pedidas.add(n)
 # unidades del mapa (Game/Units, con herencia): grafico (ojo/cuerpo), patas al andar, escala y altura
 UD = {}
@@ -221,7 +222,7 @@ for n in ['CombatOver_' + u for u in sorted({'Sybil' if u[0].startswith('Berserk
 def vacio(n):          # sin dibujo propio: solo hace nacer su VisualFx, y lleva el de ese
     fp = limpia(at(A[n], 'FilePath', '')); return fp in ('blank', 'blank_invisible') and anim(at(A[n], 'VisualFx')) and n.startswith('Monster')
 if GOLPES:             # ImpactGraphic y CriticalFx de los proyectiles (Weapons.xml), y OnTouchdownFxAnim de las unidades con su VisualFx
-    pedidas = {'VirusOnHit', 'VirusCritRings', 'UppercutLandSmoke', 'UppercutLand'} | {n for n in ('PingProjectile PingMuzzle HookTrail HookTrailEnd HookMuzzleFlare WormProjectile ArcPoison SummonChargeGlow FlusherIdle FlusherRun FlusherAttack EggShield EggLegsCorrupt EggPickupCorrupt CharmCharge CharmProjectile CharmChargeRelease HealAoECharge HealAoE LoadBomb LoadBombChargeGather LoadBombTripped LoadBombDetonate OrbProjectileD OrbProjectileDCharge UppercutPillar VoidCharge VoidFuse VoidBlast SummonChargeSpawner FlusherIdle FlusherRun FlusherAttack').split() if n in A}; unidades, huevos, obstaculos, mapaT, gui, faltan = [], {}, [], [], '', []
+    pedidas = {'EnemyDeathSplatter', 'EnemyDeathLight', 'VirusOnHit', 'VirusCritRings', 'UppercutLandSmoke', 'UppercutLand'} | {n for n in ('PingProjectile PingMuzzle HookTrail HookTrailEnd HookMuzzleFlare WormProjectile ArcPoison SummonChargeGlow FlusherIdle FlusherRun FlusherAttack EggShield EggLegsCorrupt EggPickupCorrupt CharmCharge CharmProjectile CharmChargeRelease HealAoECharge HealAoE LoadBomb LoadBombChargeGather LoadBombTripped LoadBombDetonate OrbProjectileD OrbProjectileDCharge UppercutPillar VoidCharge VoidFuse VoidBlast SummonChargeSpawner FlusherIdle FlusherRun FlusherAttack').split() if n in A}; unidades, huevos, obstaculos, mapaT, gui, faltan = [], {}, [], [], '', []
 cola = list(pedidas)
 while cola:
     n = cola.pop()

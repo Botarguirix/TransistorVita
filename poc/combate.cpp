@@ -89,9 +89,11 @@ static bool apuntaArma(V2 p, float& ang, float alcance, float arco) {
 }
 static bool apuntaCrash(V2 p, float& ang) { return apuntaArma(p, ang, CRASH_FIJA, CRASH_ARCO); }
 static bool apuntaBreach(V2 p, float& ang, bool planeando = false) { return apuntaArma(p, ang, 600, planeando ? 220 : 100); }      // AutoLockRange 600, ArcDistance 100 (220 en Turn())
+// destellos de disparo y de impacto (APROXIMADO, por como se ve el original): posicion en el mundo, cuando empezo, tamano y color
+struct Destello { float x, y, t, tam; bool frio; }; static std::vector<Destello> destellos;
 static int tirosRed = 0;      // cuantas veces ha disparado Red (los jefes lo miran para esquivar)
 static void abanico(const std::string& arma, V2 p, float ang, float dano, float alcance);      // mejoras.cpp: los disparos de los lados
-static void disparaCrash(V2 p, float ang) { tirosRed++; bala.o = p; bala.d = {cosf(ang), -sinf(ang)}; bala.s = 0; bala.viva = true; bala.tocados.clear(); disparaArg("OnWeaponFired", "Slam"); abanico("Slam", p, ang, CRASH_DANO, CRASH_ALCANCE); }
+static void disparaCrash(V2 p, float ang) { tirosRed++; bala.o = p; bala.d = {cosf(ang), -sinf(ang)}; bala.s = 0; bala.viva = true; bala.tocados.clear(); destellos.push_back({p.x, p.y, relojG, 1.0f, false}); disparaArg("OnWeaponFired", "Slam"); abanico("Slam", p, ang, CRASH_DANO, CRASH_ALCANCE); }
 static Bala breach; static int breachesG = 0;
 static void disparaBreach(V2 p, float ang) { tirosRed++; breach.o = p; breach.d = {cosf(ang), -sinf(ang)}; breach.s = 0; breach.viva = true; breach.tocados.clear(); breachesG++; abanico("Snipe", p, ang, BREACH_DANO, BREACH_ALCANCE); fxPonEn("SnipeImpact", p.x + breach.d.x * BREACH_CANON, p.y + breach.d.y * BREACH_CANON); disparaArg("OnWeaponFired", "Snipe");
     sonidoToca("SFX/Player Sounds/Weapon_Snipe_Fire", C_EFECTO, false); }
@@ -111,7 +113,7 @@ static bool limPuesto(const char* n) { auto i = contadores.find(n); return i != 
 static std::set<int> falsos;            // celulas corruptas (Egg_FakeSpawn): no nace nada y hacen dano al tocarlas
 static void unHuevo(int c, int h, bool falso, float dx) {
     int e = nuevaCosa(huevoTipos[h].nom, cosas[c].grupos, cosas[c].x + dx, cosas[c].y, 2); if (e < 0) return;
-    anotaVivo(e); Viva& w = vivas[e]; w.huevo = h; w.nace = huevoTipos[h].tNace; bool normal = huevoTipos[h].dist >= 0; w.aire = normal; w.z = 0; w.vz = normal ? 600 : 0;      // el de un jefe no salta ni se recoge
+    anotaVivo(e); Viva& w = vivas[e]; w.huevo = h; w.nace = huevoTipos[h].tNace; bool normal = huevoTipos[h].dist >= 0; w.aire = normal; w.z = 0; w.vz = normal ? 1400 : 0;      // la cabeza sale muy alto (APROXIMADO, visto en el original); el de un jefe no salta ni se recoge
     if (normal && limPuesto("Egg_HatchTime")) w.nace -= 5; if (normal && limPuesto("Egg_Shield") && !falso) { w.nace += 2.5f; conEscudo.insert(e); fxPon("EggShield", e); }      // numeros de Eggs.xml
     w.nace = std::max(.5f, w.nace); if (falso) { w.nace = 7; falsos.insert(e); fxPon("EggLegsCorrupt", e); }
     else if (!huevoTipos[h].grSale.empty()) fxPon(huevoTipos[h].grSale, e); else fxPon(huevoTipos[h].gr, e);
@@ -142,6 +144,7 @@ static void muere(int c) {
     Viva& w = vivas[c]; w.vida = 0; w.fin = 0; w.fase = QUIETA; w.anda = false; muertesG++;      // se desvanece en fxPaso y despues deja de estar activa
     const UniTipo& u = uniTipos[w.tipo]; if (esEspina(c)) cabezaMuere(c); else if (!u.muerte.empty()) fxAng = w.ang, fxPonEn(u.muerte, cosas[c].x, cosas[c].y, u.esc, u.oz, UNI_DESVANECE + .2f);      // si el DeathGraphic es un bucle (Speeder: SpeederAttack), dura lo que la unidad en desvanecerse
     fxAng = 99;
+    if (c != esRoyce && !esEspina(c) && u.nom != "Haunt") { fxPonEn("EnemyDeathSplatter", cosas[c].x, cosas[c].y, u.esc); fxPonEn("EnemyDeathFlare", cosas[c].x, cosas[c].y, u.esc, u.oz + 60); }      // se rompe en piezas y abre el suelo (VisualFx del DeathGraphic)
     if (esSuppressor(w.tipo)) suenaEn("SFX/Enemy Sounds/Suppressor/SuppressorDeath", cosas[c].x, cosas[c].y);
     if (u.nom == "Summoner") { fxPonEn("SummonerDeath", cosas[c].x, cosas[c].y, u.esc, u.oz, 1); suenaEn("SFX/Enemy Sounds/Summoner/SummonerOnDeath", cosas[c].x, cosas[c].y); }
     apunta("  combate: muere %s (%u)\n", cosas[c].nombre.c_str(), cosas[c].id); iaMuere(c); if (u.nom == "Haunt") hauntMuere(c); if (cosas[c].nombre == "BombUnit") { bombas.push_back({{cosas[c].x, cosas[c].y}, BOMBA_MECHA}); suenaEn("SFX/Player Sounds/Weapon_Bomb_Fuse", cosas[c].x, cosas[c].y); fxPonEn("LoadBombTripped", cosas[c].x, cosas[c].y, u.esc, u.oz, BOMBA_MECHA); }
@@ -198,7 +201,7 @@ static void golpe(int c, float dano, bool aturde = true, const char* arma = null
 #ifndef __vita__
     if (deRed && unidad && !pcRafaga && getenv("RAFAGA")) pcRafaga = atoi(getenv("RAFAGA"));
 #endif
-    if (deRed && unidad) { fxGolpe(c, critico); if (!arma) { lanza(c, aturde ? CRASH_EMPUJE : BREACH_EMPUJE, aturde ? CRASH_SUBE : BREACH_SUBE); if (aturde) pausaImpacto = CRASH_PAUSA; } }
+    if (deRed && unidad) { fxGolpe(c, critico); if (!arma) { destellos.push_back({cosas[c].x, cosas[c].y, relojG, 1.5f, !aturde}); lanza(c, aturde ? CRASH_EMPUJE : BREACH_EMPUJE, aturde ? CRASH_SUBE : BREACH_SUBE); if (aturde) pausaImpacto = CRASH_PAUSA; } }
     Viva& w = vivas[c]; float antesV = w.vida; w.vida -= dano; w.golpe = .15f; w.rojo = .3f; golpesG++;
     suenaEn("SFX/Player Sounds/SlamHit", cosas[c].x, cosas[c].y);
     apunta("  combate: %s golpea a %s (%u): vida %.0f\n", arma ? arma : aturde ? "Crash()" : "Breach()", cosas[c].nombre.c_str(), cosas[c].id, std::max(0.f, w.vida));
@@ -455,6 +458,8 @@ static void combatePaso(float dt, V2 red) {
     }
     if (breach.viva) {             // Breach: el rayo avanza a 4000/s y golpea una vez a cada cosa que toca
         breach.s += BREACH_VEL * dtDeRed; float s = std::min(breach.s, BREACH_ALCANCE) + BREACH_CANON;
+        { static float sig = 0; if (breach.s <= BREACH_VEL * dtDeRed) sig = 0;      // VisualFx del rastro (SnipeProjectileTrailB): destellos a lo largo del rayo
+          for (; sig < std::min(breach.s, BREACH_ALCANCE); sig += 110) { fxAng = atan2f(-breach.d.y, breach.d.x); fxPonEn("SnipeProjectileTrailB", breach.o.x + breach.d.x * (BREACH_CANON + sig), breach.o.y + breach.d.y * (BREACH_CANON + sig), 1, 60); fxAng = 99; } }
         PARA_VIVOS(size_t, c) if ((blanco((int)c) || obsViva((int)c)) && std::find(breach.tocados.begin(), breach.tocados.end(), (int)c) == breach.tocados.end()) {
             V2 z = dondeDa((int)c); float dx = z.x - breach.o.x, dy = z.y - breach.o.y, a = dx * breach.d.x + dy * breach.d.y, l = fabsf(dx * breach.d.y - dy * breach.d.x), R = radioDe((int)c);
             if (a > BREACH_CANON - BREACH_X - R && a < s + BREACH_X + R && l < BREACH_Y + R) { breach.tocados.push_back((int)c); dirGolpe = breach.d; golpe((int)c, BREACH_DANO, false); }
@@ -463,6 +468,12 @@ static void combatePaso(float dt, V2 red) {
     }
     if (!bala.viva) return;
     bala.s += CRASH_VEL * dtDeRed; float s = std::min(bala.s, CRASH_ALCANCE) + CRASH_CANON;
+    // la onda de Crash() (SlamProjectileA con sus rastros): destellos que se abren delante de Red. APROXIMADO el reparto, visto en el original
+    { static float sig = 0; if (bala.s <= CRASH_VEL * dtDeRed) sig = 0;
+      for (; sig < std::min(bala.s, CRASH_ALCANCE); sig += 30) { const float d = CRASH_CANON + sig, an = .12f * d; fxAng = atan2f(-bala.d.y, bala.d.x);
+          const float x = bala.o.x + bala.d.x * d, y = bala.o.y + bala.d.y * d;
+          fxPonEn("SlamProjectileA", x, y, 1, 40); fxPonEn("SlamProjectileTrail", x - bala.d.y * an, y + bala.d.x * an, 1, 30); fxPonEn("SlamProjectileTrail", x + bala.d.y * an, y - bala.d.x * an, 1, 30);
+          if (((int)(sig / 30) & 1) == 0) fxPonEn("SlamProjectileTrailB", x, y, .6f, 30); fxAng = 99; } }
     PARA_VIVOS(size_t, c) if ((blanco((int)c) || obsViva((int)c)) && std::find(bala.tocados.begin(), bala.tocados.end(), (int)c) == bala.tocados.end()) {
         V2 z = dondeDa((int)c); float dx = z.x - bala.o.x, dy = z.y - bala.o.y, a = dx * bala.d.x + dy * bala.d.y, l = fabsf(dx * bala.d.y - dy * bala.d.x), R = radioDe((int)c);
         // la forma barre desde la boca del arma hasta donde va (NumPenetrations 999: atraviesa y golpea a cada uno una vez)
@@ -475,13 +486,33 @@ template <class S> static void combateDibuja(S aPant, float escPant) {
     auto it = fxPorNombre.find("SuppressorBeam"); const FxImg* m = (it != fxPorNombre.end() && !fxAnims[it->second].imgs.empty()) ? &fxAnims[it->second].imgs[rand() % fxAnims[it->second].imgs.size()] : nullptr;
     for (auto& r : rayos) {
         float x0, y0, x1, y1; aPant(r.a.x, r.a.y, x0, y0); aPant(r.b.x, r.b.y, x1, y1); y0 -= 70 * .75f * escPant; y1 -= 60 * escPant;
-        float dx = x1 - x0, dy = y1 - y0, L = sqrtf(dx * dx + dy * dy); if (L < 1) continue; float nx = -dy / L, ny = dx / L, an = 6 * escPant + 3;
+        float dx = x1 - x0, dy = y1 - y0, L = sqrtf(dx * dx + dy * dy); if (L < 1) continue; float nx = -dy / L, ny = dx / L, an = 34 * escPant + 8;      // APROXIMADO: grosor del rayo del Supresor en el original
         GLuint t = m ? fxPags[m->pag] : texBlanca; float u0 = m ? m->u0 : 0, v0 = m ? m->v0 : 0, u1 = m ? m->u1 : 1, v1 = m ? m->v1 : 1;
         uint32_t c = m ? 0x00ffffff : 0x0060a0ff;          // suma (alfa 0)
         if (lotesUI.empty() || lotesUI.back().first != t) lotesUI.push_back({t, 0});
         VUI q[6] = {{x0 + nx * an, y0 + ny * an, u0, v0, c}, {x1 + nx * an, y1 + ny * an, u1, v0, c}, {x0 - nx * an, y0 - ny * an, u0, v1, c},
                     {x1 + nx * an, y1 + ny * an, u1, v0, c}, {x1 - nx * an, y1 - ny * an, u1, v1, c}, {x0 - nx * an, y0 - ny * an, u0, v1, c}};
         vui.insert(vui.end(), q, q + 6); lotesUI.back().second += 6;
+    }
+    // nombre y vida sobre cada enemigo vivo (APROXIMADO: colocacion y tamano vistos en el original)
+    PARA_VIVOS(int, c) {
+        if (vivas[c].huevo >= 0 && cosas[c].activa && !vivas[c].aire && !huevoTipos[vivas[c].huevo].nace.empty()) {      // la celula que queda: nombre, "Acercate" y la cuenta
+            auto t = textosJuego.find(cosas[c].nombre); float x, y; aPant(cosas[c].x, cosas[c].y, x, y); if (x < -100 || x > 1060 || y < 0 || y > 700) continue;
+            x += 18; y -= 110 * escPant; const float f = fuenteChica.inter * .5f;
+            if (t != textosJuego.end() && !t->second.empty()) escribe(fuenteChica, t->second, x, y, 0xffffffff, .62f);
+            escribe(fuenteChica, textosJuego["InteractInstructions"], x, y + f + 6, 0xffd8c8a0, .5f);
+            escribe(fuenteChica, textosJuego["HATCH"] + " " + std::to_string(std::max(0, (int)ceilf(vivas[c].nace))), x, y + 2 * f + 8, 0xffd8c8a0, .5f);
+            continue;
+        }
+        if (vivas[c].tipo < 0 || !sigueViva(c) || aliada(c) || vivas[c].huevo >= 0) continue;
+        if (vivas[c].aturde > 0 && vivas[c].vida < uniTipos[vivas[c].tipo].hp && !textosJuego["SlamStunSpeed"].empty() && c != esRoyce) { float x, y; aPant(cosas[c].x, cosas[c].y, x, y); if (x > -100 && x < 1060 && y > 0 && y < 700)      // la etiqueta de aturdido, al lado de la vida
+            escribe(fuenteChica, textosJuego["SlamStunSpeed"] + ": " + std::to_string((int)ceilf(vivas[c].aturde)) + "s", x + 30, y - 110 * escPant + fuenteChica.inter * 1.3f, 0xfff0e070, .5f); }
+        const float hpMax = uniTipos[vivas[c].tipo].hp; auto tn = textosJuego.find(cosas[c].nombre); if (hpMax <= 1 || tn == textosJuego.end() || tn->second.empty()) continue;
+        float x, y; aPant(cosas[c].x, cosas[c].y, x, y); if (x < -100 || x > 1060 || y < 0 || y > 700) continue;
+        x += 22 * escPant + 8; y -= 150 * escPant; const float ancho = 80, f = std::max(0.f, std::min(1.f, vivas[c].vida / hpMax));
+        escribe(fuenteChica, tn->second, x, y, 0xffffffff, .62f);
+        const float yb = y + fuenteChica.inter * .62f + 1; rectUI(x, yb, x + ancho, yb + 4, 0xc0000000); rectUI(x, yb, x + ancho * f, yb + 4, 0xff40c060);
+        escribe(fuenteChica, std::to_string((int)ceilf(vivas[c].vida)) + "/" + std::to_string((int)hpMax), x, yb + 5, 0xffffffff, .5f);
     }
     // proyectiles de enemigos (IA por datos): su grafico girado hacia donde van, a su altura
     for (auto& q : proysE) { auto ip = fxPorNombre.find(q.gr); if (ip == fxPorNombre.end() || fxAnims[ip->second].imgs.empty()) continue;
@@ -491,6 +522,15 @@ template <class S> static void combateDibuja(S aPant, float escPant) {
     // Breach: SnipeProjectileA (particle_spiky_01, gira con el disparo, de blanco a gris, encoge en 0,5 s; luz azulada) y su rastro
     // SnipeProjectileTrailA (la misma imagen estirada 5x0,5 a lo largo, se apaga y encoge en 0,5 s)
     auto ib = fxPorNombre.find("SnipeProjectileA");
+    if (ib != fxPorNombre.end() && !fxAnims[ib->second].imgs.empty()) {
+        const FxImg& m = fxAnims[ib->second].imgs[0]; const float DUR = .22f;
+        for (size_t i = destellos.size(); i-- > 0;) {
+            const Destello d = destellos[i]; float v = 1 - (relojG - d.t) / DUR; if (v <= 0 || v > 1.01f) { destellos.erase(destellos.begin() + i); continue; }
+            float x, y; aPant(d.x, d.y, x, y); y -= 60 * escPant; const float g = d.tam * escPant * (1.4f - .4f * v);
+            auto k = [&](float c) { return (uint32_t)(c * v * 200); }; const uint32_t col = d.frio ? k(.55f) | k(.9f) << 8 | k(1) << 16 : k(1) | k(.92f) << 8 | k(.6f) << 16;
+            cuadroGiro(fxPags[m.pag], x, y, m, g, 0, false, false, col); cuadroGiro(fxPags[m.pag], x, y, m, g * .55f, .8f, false, false, col);
+        }
+    }
     if (breach.viva && ib != fxPorNombre.end() && !fxAnims[ib->second].imgs.empty()) {
         const FxImg& m = fxAnims[ib->second].imgs[0]; GLuint tx = fxPags[m.pag];
         float ahora = breach.s / BREACH_VEL, sh = std::min(breach.s, BREACH_ALCANCE), alto = 60 * escPant, x0, y0, x1, y1;
@@ -500,7 +540,7 @@ template <class S> static void combateDibuja(S aPant, float escPant) {
         const int N = 14;
         for (int i = 0; i < N; i++) {               // rastro: tramos detras de la cabeza; cada punto nacio cuando paso la cabeza y vive 0,5 s
             float sa = sh * i / N, sb = sh * (i + 1) / N, edad = ahora - (sa + sb) / 2 / BREACH_VEL, v = 1 - edad / .5f; if (v <= 0) continue;
-            float ax = x0 + ux * sa * pp, ay = y0 + uy * sa * pp - alto, bx = x0 + ux * sb * pp, by = y0 + uy * sb * pp - alto, w = (m.y1 - m.y0) * .2f * .5f * v * escPant * 1.5f;
+            float ax = x0 + ux * sa * pp, ay = y0 + uy * sa * pp - alto, bx = x0 + ux * sb * pp, by = y0 + uy * sb * pp - alto, w = (m.y1 - m.y0) * .2f * .5f * v * escPant * 3.2f;      // APROXIMADO: grosor visto en el original
             uint32_t col = aditivo(.6f, .85f, 1, v); float nx = -uy * w, ny = ux * w;
             if (lotesUI.empty() || lotesUI.back().first != tx) lotesUI.push_back({tx, 0});
             VUI q[6] = {{ax + nx, ay + ny, m.u0, m.v0, col}, {bx + nx, by + ny, m.u1, m.v0, col}, {ax - nx, ay - ny, m.u0, m.v1, col},
