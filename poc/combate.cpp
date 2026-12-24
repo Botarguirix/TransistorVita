@@ -220,6 +220,7 @@ static void golpe(int c, float dano, bool aturde = true, const char* arma = null
 }
 // ultimo aliento (lo pone turn.cpp): con la vida a LastStandHealth (1) o menos, Red se queda en 1 y Turn empieza solo
 static bool (*ultimoAliento)(float antes) = nullptr; static int alientosG = 0;
+static float sobreT = -1;      // segundos desde que Red llego a 0 sin perder funcion (oscurece; lo dibuja turn.cpp)
 static bool redCae(); static float reinicia = -1; static std::map<std::string, int> rotas;      // limites.cpp: funciones que han fallado y cuantos accesos les faltan
 static void danaRed(float d, const char* arma = "") {
     if (reinicia >= 0) return; if (victima < 0 && limPuesto("Egg_HatchExplosion")) d *= 2;      // DamageOutputMultiplier +1

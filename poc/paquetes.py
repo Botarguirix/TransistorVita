@@ -78,7 +78,7 @@ def imagen(d):
     for _ in range(r.r7()): r.s(); r.o += 4
     r.r7(); r.r7()
     fmt, w, h, _, n = struct.unpack_from('<5i', d, r.o); x = d[r.o + 20:r.o + 20 + n]
-    if fmt == 0: return Image.frombytes('RGBA', (w, h), x)
+    if fmt == 0: return Image.frombytes('RGBA', (w, h), x, 'raw', 'BGRA')   # los datos vienen en BGRA
     cc = {4: b'DXT1', 5: b'DXT3', 6: b'DXT5'}[fmt]; bw, bh = (w + 3) & ~3, (h + 3) & ~3
     cab = b'DDS ' + struct.pack('<7I', 124, 0x81007, bh, bw, n, 0, 0) + bytes(44) + struct.pack('<II4s5I', 32, 4, cc, 0, 0, 0, 0, 0) + struct.pack('<5I', 0x1000, 0, 0, 0, 0)
     return Image.open(io.BytesIO(cab + x)).convert('RGBA').crop((0, 0, w, h))

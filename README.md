@@ -14,7 +14,7 @@ El port es un motor propio en C++ (vitaGL + Lua 5.1) que, al arrancar, **lee los
 
 ## Estado
 
-**v0.2.1-alpha: golpes y muertes más parecidos al original.** La historia se ha recorrido de Welcome01 a los créditos y el paso a la Recursion con un piloto automático, en PC y en una PS Vita, sin errores de guion.
+**v0.2.2-alpha: colores de la interfaz corregidos y cartel de sobrecarga.** La historia se ha recorrido de Welcome01 a los créditos y el paso a la Recursion con un piloto automático, en PC y en una PS Vita, sin errores de guion.
 
 - **Nadie lo ha jugado todavía entero a mano:** puede haber bloqueos o cosas que no se sientan como en el original.
 - La mayoría de los mapas van a 55–60 fps en la Vita; algunas peleas bajan. El duelo final dibuja la escena a 720×408.

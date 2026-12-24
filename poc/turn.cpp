@@ -147,10 +147,24 @@ template <class S> static void turnoDibuja(S aPant, float esc, float dt) {
         }
     }
     (void)esc;
+    if (sobreT >= 0) {      // visto en el original: la pantalla se oscurece un momento al quedarse sin vida. Tiempos APROXIMADOS
+        sobreT += dt; float oscuro = std::max(0.f, std::min(1.f, std::min(sobreT - .5f, 3.f - sobreT)));
+        if (oscuro > 0) rectUI(0, 0, 960, 544, 0xff000000, .6f * oscuro);
+        if (sobreT > 3) sobreT = -1;
+    }
     if (panelT > 0) panelT -= dt; panelA = std::max(0.f, std::min(1.f, panelA + (panelT > 0 ? dt : -dt) * 4));
     if (panelA > 0 && !panelTxt.empty()) {
+        if (panelTxt == textoDe("Hint_NoDeathPenaltyContinue")) {      // cartel de sobrecarga del original: ancho y con esquinas verdes. Medidas APROXIMADAS
+            float w = anchoTexto(fuenteChica, panelTxt, 1), v = panelA * infoUI;
+            rectUI(248, 322, 712, 392, 0xd8000000, v);
+            for (int i = 0; i < 4; i++) { float x = i & 1 ? 712 : 248, y = i & 2 ? 392 : 322, sx = i & 1 ? -1 : 1, sy = i & 2 ? -1 : 1;
+                rectUI(std::min(x, x + 22 * sx), std::min(y, y + 3 * sy), std::max(x, x + 22 * sx), std::max(y, y + 3 * sy), 0xff7ee05a, v);
+                rectUI(std::min(x, x + 3 * sx), std::min(y, y + 16 * sy), std::max(x, x + 3 * sx), std::max(y, y + 16 * sy), 0xff7ee05a, v); }
+            escribe(fuenteChica, panelTxt, 480 - w / 2, 357 - fuenteChica.inter / 2, 0xffffffff, 1, v);
+        } else {
         float e = .9f, w = anchoTexto(fuenteChica, panelTxt, e), h = fuenteChica.inter * e, x0 = 480 - w / 2, y0 = 358 - h / 2, v = panelA * infoUI;      // InfoPanel (960, 710)
         rectUI(x0 - 14, y0 - 8, x0 + w + 14, y0 + h + 6, 0xc0000000, v); escribe(fuenteChica, panelTxt, x0, y0, 0xffffffff, e, v);
+        }
     }
 }
 static std::string turnoInforme() {

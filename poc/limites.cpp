@@ -25,6 +25,7 @@ static bool redCae() {
     if (ultima && mapaActual.compare(0, 7, "Sandbox")) { redVida = 0; reinicia = 6; apunta("  sobrecarga: era la ultima funcion; vuelve al ultimo guardado\n"); return false; }      // 6 s: lo que tarda el guion en fundir a blanco
     if (ultima) { pierdeFuncion(); redVida = 0; reinicia = 1e9f; return false; }      // en un reto: el guion ve que no queda ninguna y lo reinicia
     if (pierde) { pierdeFuncion(); if (limPuesto("Limiter_DeathPenalty") && cartas.size() > 1) pierdeFuncion(); }      // dos a la vez: APROXIMADO
+    else sobreT = 0;
     return true;
 }
 static void limitesPaso(float dt) { if (reinicia >= 0 && (reinicia -= dt) < 0) { reinicia = 1e9f; relanza(mapaActual); } }
