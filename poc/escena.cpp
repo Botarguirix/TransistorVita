@@ -231,6 +231,8 @@ struct Tiempos { double recoge = 0, malla = 0, envia = 0, total = 0; int n = 0, 
 static std::vector<int> vis; static std::vector<VS> sv; static std::vector<VP> spv; static std::vector<uint16_t> si; static std::vector<Lote> lot;
 
 static void seis(int a, int b, int c, int d) { uint16_t m[6] = {(uint16_t)a, (uint16_t)b, (uint16_t)c, (uint16_t)b, (uint16_t)d, (uint16_t)c}; si.insert(si.end(), m, m + 6); }
+static std::vector<uint8_t> sinOscurecer;      // por obstaculo: los bloques de Proceso (con vida) siguen iluminados
+static float escOscura = 0;      // Turn() planeando: el escenario casi a negro (visto en el original); las unidades y Red no pasan por aqui
 static void pintaMalla(const Malla& k, const Ob& o, float cx, float cy, float z, size_t desde) {
     GLuint t = pag[o.pag]; uint32_t b = sv.size(); if (lot.size() == desde || lot.back().t != t) lot.push_back({t, (int)si.size(), 0, 0});
     size_t io = &o - &obs[0]; bool fj = fijo[io];
@@ -240,6 +242,7 @@ static void pintaMalla(const Malla& k, const Ob& o, float cx, float cy, float z,
     float a = opac[io]; if (a < 1) for (int i = 0; i < nv; i++) d[i].c = (d[i].c & 0xffffff) | (uint32_t)((d[i].c >> 24) * a) << 24;
     const auto& tn = tinte[io]; if (tn[0] < 1 || tn[1] < 1 || tn[2] < 1) for (int i = 0; i < nv; i++) { uint32_t c = d[i].c;   // SetRed/Green/Blue
         d[i].c = (c & 0xff000000) | (uint32_t)(((c >> 16) & 255) * tn[2]) << 16 | (uint32_t)(((c >> 8) & 255) * tn[1]) << 8 | (uint32_t)((c & 255) * tn[0]); }
+    if (escOscura > 0 && !(io < sinOscurecer.size() && sinOscurecer[io])) { uint32_t f = (uint32_t)(256 * (1 - .82f * escOscura)); for (int i = 0; i < nv; i++) { uint32_t c = d[i].c; d[i].c = (c & 0xff000000) | ((((c >> 16) & 255) * f >> 8) << 16) | ((((c >> 8) & 255) * f >> 8) << 8) | ((c & 255) * f >> 8); } }
     for (int j = 0; j < k.ny; j++) for (int i = 0; i < k.nx; i++) { int q = b + j * (k.nx + 1) + i, r = q + k.nx + 1; seis(q, q + 1, r, r + 1); }
     lot.back().n = si.size() - lot.back().i0;
 }

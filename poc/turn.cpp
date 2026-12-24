@@ -126,15 +126,16 @@ static float turnoDtMundo(float dt) { fase_ejecuta = fase == F_EJECUTA; float d 
 static float planA = 0;           // fundido de entrada y salida del aspecto de planear
 template <class S> static void turnoDibuja(S aPant, float esc, float dt) {
     planA = std::max(0.f, std::min(1.f, planA + (fase == F_PLANEA ? dt : -dt) * 4));
+    escOscura = planA;
+    if (planA > 0) { sinOscurecer.assign(obs.size(), 0); for (int c = 0; c < (int)vivas.size() && c < (int)cosas.size(); c++) if (vivas[c].obs >= 0 && cosas[c].dib >= 0) sinOscurecer[cosas[c].dib] = 1; }
     if (planA > 0) {
-        rectUI(0, 0, 960, 544, 0xff200d0d, .28f * planA);       // ABGR: azul oscuro
         const float PASO = 64; float x0, y0, x1, y1; aPant(redFija.x, redFija.y, x0, y0); (void)x0; (void)y0;
         // puntos de la cuadricula en el mundo, dentro de la pantalla y a menos de 1000 de donde empezo el turno
         float wx0 = redFija.x - 1000, wy0 = redFija.y - 1000;
         for (float wy = floorf(wy0 / PASO) * PASO; wy <= redFija.y + 1000; wy += PASO) for (float wx = floorf(wx0 / PASO) * PASO; wx <= redFija.x + 1000; wx += PASO) {
             float dx = wx - redFija.x, dy = wy - redFija.y, d = sqrtf(dx * dx + dy * dy); if (d > 1000) continue;
             aPant(wx, wy, x1, y1); if (x1 < -4 || x1 > 964 || y1 < -4 || y1 > 548) continue;
-            float a = planA * (.6f * (1 - d / 1000) + .3f); rectUI(x1 - 2, y1 - 2, x1 + 2, y1 + 2, 0xffcffd29, a);
+            float a = planA * (.5f * (1 - d / 1000) + .25f); rectUI(x1 - 4, y1 - 1, x1 + 4, y1 + 1, 0xffa0d060, a); rectUI(x1 - 2, y1 - 2, x1 + 2, y1 + 2, 0xffa0d060, a);      // ovalos verdeazulados, como en el original
         }
         if (fase == F_PLANEA) {
             int np = 0; for (auto& q : plan) if (q.arma < 0 && np++ % 4 == 0) { aPant(q.p.x, q.p.y, x1, y1); rectUI(x1 - 2, y1 - 2, x1 + 2, y1 + 2, 0xfff0f0ff, .8f); }

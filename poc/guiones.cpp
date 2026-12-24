@@ -488,7 +488,7 @@ static int fRemoveCustomInfo(lua_State* l) {
     conRetraso(l, [r, t] { for (int c : r) { auto& v = infoCosas[c]; if (t.empty()) v.clear(); for (size_t i = 0; i < v.size(); i++) if (v[i].first == t) { v.erase(v.begin() + i); break; } } }); return 0;
 }
 static int fRemoveTrigger(lua_State* l) { std::string n = texto(l, "Name"); if (n.empty()) { if (actualD) actualD->quitado = true; } else for (auto& d : disp) if (d.nombre == n) d.quitado = true; return 0; }
-static int fGetPlayerUnitId(lua_State* l) { lua_pushnumber(l, 1); return 1; }
+static int fGetPlayerUnitId(lua_State* l) { lua_pushnumber(l, texto(l, "Name") == std::string("PlayerArchonPartner") ? 0 : 1); return 1; }      // el companero solo existe en la pelea final a dos: sin el, no sale su aviso de Kill()
 static int fGetMapName(lua_State* l) { lua_pushstring(l, mapaActual.c_str()); return 1; }
 static int fGetWorldName(lua_State* l) { std::string w = mapaActual; while (!w.empty() && isdigit((unsigned char)w.back())) w.pop_back(); lua_pushstring(l, w.c_str()); return 1; }
 static int fGetCameraZoom(lua_State* l) { lua_pushnumber(l, G.zoom); return 1; }
