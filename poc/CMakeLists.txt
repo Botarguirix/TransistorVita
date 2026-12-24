@@ -78,4 +78,4 @@ vita_create_vpk(trjuego.vpk TRSPOC001 juego.bin VERSION "01.00" NAME "Transistor
 # la macro de VitaSDK acumula las opciones del VPK anterior (repite los archivos y falla): se vacian
 set(VITA_PACK_VPK_FLAGS "")
 set(VITA_MKSFOEX_FLAGS "-d ATTRIBUTE2=12")
-vita_create_vpk(TransistorVita-v0.2-alpha.vpk TRSV00001 juego.bin VERSION "00.20" NAME "Transistor (port)" ${VPK_FICH})
+vita_create_vpk(TransistorVita-v0.2.1-alpha.vpk TRSV00001 juego.bin VERSION "00.21" NAME "Transistor (port)" ${VPK_FICH})

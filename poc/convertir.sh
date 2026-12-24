@@ -45,7 +45,7 @@ hecho "$S/escena/Welcome01.bin" || corre $PY escena.py "$C" Welcome01 "$S/escena
 hecho "$S/mapas2/Welcome01.bin" || corre $PY mapas.py "$C" "$S/mapas2"
 hecho "$S/port1/Welcome01.lub" || corre $PY guiones.py "$C/Scripts" Welcome01 "$S/port1/Welcome01.lub"
 hecho "$S/port1/Fx_Welcome01l.bin" || corre $PY fx.py "$C" Welcome01 "$S/port1/Fx_Welcome01l.bin"
-hecho "$S/port1/FxGolpes.bin" || corre $PY fx.py "$C" Golpes "$S/port1/FxGolpes.bin"
+corre $PY fx.py "$C" Golpes "$S/port1/FxGolpes.bin"
 hecho "$S/fuentes/RalewaySemiBold32.fnt" || corre $PY fuentes.py "$C" "$S/fuentes" RalewaySemiBold22 RalewaySemiBold32
 hecho "$S/fuentes/Textos.es.txt" || corre $PY textos.py "$C" es "$S/fuentes/Textos.es.txt"
 hecho "$S/hud/Subtitulos.es.txt" || corre $PY subtitulos.py "$C" es "$S/hud/Subtitulos.es.txt"
@@ -87,7 +87,7 @@ hecho "$S/term/VidUI.bin" || corre $PY videoui.py "$S/term" "$S/term/VidUI.bin" 
 
 # ---- 6. Los mapas (escena, choques, guiones, efectos, zonas de pelea y sonidos de cada uno) ----
 paso "6/7 Los mapas del juego (lo que mas tarda)"
-CONTENT="$WC" PY="$PY" PROCESOS="${PROCESOS:-4}" bash "$P/todos.sh" 2>&1 | tee -a "$LOG" | tee "$W/mapas.txt"
+CONTENT="$WC" PY="$PY" REHACER=fx.bin PROCESOS="${PROCESOS:-4}" bash "$P/todos.sh" 2>&1 | tee -a "$LOG" | tee "$W/mapas.txt"
 grep -q ': 0 fallos' "$W/mapas.txt" || mal "no se convirtio ningun mapa"
 grep -q ': [1-9][0-9]* fallos' "$W/mapas.txt" && mal "hay mapas con fallos: mira work/mapas/<mapa>/conv.log"
 
@@ -102,7 +102,7 @@ done
 cat > "$W/para_la_vita/LEEME.txt" <<'E'
 Datos de Transistor para el port de PS Vita, sacados de TU copia del juego. Son solo para tu uso: no los compartas.
 
-1. Instala el VPK del port (TransistorVita-v0.2-alpha.vpk) con VitaShell.
+1. Instala el VPK del port (TransistorVita-v0.2.1-alpha.vpk) con VitaShell.
 2. Copia la carpeta transistor_poc entera a ux0:data/ de la consola (por FTP o USB desde VitaShell),
    para que quede ux0:data/transistor_poc/port1, port2, port3, mapas.
 3. Abre el juego. START abre el menu MODS (fuente, subtitulos, vista, salir).
