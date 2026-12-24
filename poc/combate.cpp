@@ -483,6 +483,7 @@ static void combatePaso(float dt, V2 red) {
     if (bala.s >= CRASH_ALCANCE) bala.viva = false;
 }
 // rayos (SuppressorBeam: la primera imagen estirada de la unidad a Red) y barra de vida de Red (provisional: la interfaz de combate es el hito 6)
+static float turnoPrevision(int c, std::vector<std::string>& lineas);      // turn.cpp: la vida que quedaria con lo planeado
 template <class S> static void combateDibuja(S aPant, float escPant) {
     auto it = fxPorNombre.find("SuppressorBeam"); const FxImg* m = (it != fxPorNombre.end() && !fxAnims[it->second].imgs.empty()) ? &fxAnims[it->second].imgs[rand() % fxAnims[it->second].imgs.size()] : nullptr;
     for (auto& r : rayos) {
@@ -513,7 +514,9 @@ template <class S> static void combateDibuja(S aPant, float escPant) {
         x += 22 * escPant + 8; y -= 150 * escPant; const float ancho = 80, f = std::max(0.f, std::min(1.f, vivas[c].vida / hpMax));
         escribe(fuenteChica, tn->second, x, y, 0xffffffff, .62f);
         const float yb = y + fuenteChica.inter * .62f + 1; rectUI(x, yb, x + ancho, yb + 4, 0xc0000000); rectUI(x, yb, x + ancho * f, yb + 4, 0xff40c060);
-        escribe(fuenteChica, std::to_string((int)ceilf(vivas[c].vida)) + "/" + std::to_string((int)hpMax), x, yb + 5, 0xffffffff, .5f);
+        std::vector<std::string> prev; const float queda = turnoPrevision((int)c, prev), alto = fuenteChica.inter * .5f; float yv = yb + 5;
+        for (auto& l : prev) { escribe(fuenteChica, l, x, yv, 0xffffffff, .5f); yv += alto; }
+        escribe(fuenteChica, std::to_string((int)ceilf(prev.empty() ? vivas[c].vida : queda)) + "/" + std::to_string((int)hpMax), x, yv, prev.empty() ? 0xffffffff : queda > 0 ? 0xff20a0ff : 0xff3030ff, .5f);
     }
     // proyectiles de enemigos (IA por datos): su grafico girado hacia donde van, a su altura
     for (auto& q : proysE) { auto ip = fxPorNombre.find(q.gr); if (ip == fxPorNombre.end() || fxAnims[ip->second].imgs.empty()) continue;

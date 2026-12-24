@@ -121,6 +121,25 @@ static void turnoPaso(float dt) {                   // recuperar
 // lo que el mundo avanza este fotograma
 static float turnoDtMundo(float dt) { fase_ejecuta = fase == F_EJECUTA; float d = fase == F_PLANEA || royceTurno == 1 ? 0 : fase == F_EJECUTA ? dt * (ejAtaca ? ATAQUE_EJ : MUNDO_EJ) : royceTurno == 2 ? dt * MUNDO_EJ : dt;
     dtDeRed = fase == F_EJECUTA ? dt * ejRitmo() : d; return d; }
+static void anilloPlan(float x, float y, uint32_t c, float a) {      // ovalo hueco del camino, como los del original
+    rectUI(x - 4, y - 4, x + 4, y - 2, c, a); rectUI(x - 4, y + 2, x + 4, y + 4, c, a); rectUI(x - 8, y - 2, x - 4, y + 2, c, a); rectUI(x + 4, y - 2, x + 8, y + 2, c, a);
+}
+// vista previa del dano (visto en el original): una linea por ataque planeado que alcanza a la unidad y la vida que quedaria.
+// APROXIMADO: cuenta Crash() y Breach() con la misma forma que sus proyectiles y el COMBO tras Crash(); no la espalda ni las mejoras
+static float turnoPrevision(int c, std::vector<std::string>& lineas) {
+    float vida = vivas[c].vida; if (fase != F_PLANEA) return vida; bool aturdida = vivas[c].aturde > 0;
+    const V2 z = dondeDa(c); const float R = radioDe(c);
+    for (auto& q : plan) { if (q.arma != 0 && q.arma != 1) continue;
+        float dx = z.x - q.p.x, dy = z.y - q.p.y, ux = cosf(q.ang), uy = -sinf(q.ang), a = dx * ux + dy * uy, l = fabsf(dx * uy - dy * ux);
+        const bool da = q.arma ? a > BREACH_CANON - BREACH_X - R && a < BREACH_ALCANCE + BREACH_CANON + BREACH_X + R && l < BREACH_Y + R
+                               : a > CRASH_CANON + BALA_X0 - R && a < CRASH_ALCANCE + CRASH_CANON + BALA_X1 + R && l < BALA_Y + R;
+        if (!da) continue;
+        const bool combo = q.arma == 1 && aturdida; const float d = (q.arma ? BREACH_DANO : CRASH_DANO) * (combo ? COMBO_MULT : 1);
+        vida = std::max(0.f, vida - d); if (q.arma == 0) aturdida = true;
+        lineas.push_back(std::string("> ") + (q.arma ? "Breach(): " : "Crash(): ") + std::to_string((int)d) + (combo ? " (COMBO)" : ""));
+    }
+    return vida;
+}
 // al planear (aproximado al original): el mundo un poco mas oscuro, la cuadricula de puntos (DotGridComponent, cian 41,253,207), el camino grabado
 // y la vista previa de cada ataque (Crash: su barrido corto; Breach: su linea de 800)
 static float planA = 0;           // fundido de entrada y salida del aspecto de planear
@@ -138,11 +157,11 @@ template <class S> static void turnoDibuja(S aPant, float esc, float dt) {
             float a = planA * (.5f * (1 - d / 1000) + .25f); rectUI(x1 - 4, y1 - 1, x1 + 4, y1 + 1, 0xffa0d060, a); rectUI(x1 - 2, y1 - 2, x1 + 2, y1 + 2, 0xffa0d060, a);      // ovalos verdeazulados, como en el original
         }
         if (fase == F_PLANEA) {
-            int np = 0; for (auto& q : plan) if (q.arma < 0 && np++ % 4 == 0) { aPant(q.p.x, q.p.y, x1, y1); rectUI(x1 - 2, y1 - 2, x1 + 2, y1 + 2, 0xfff0f0ff, .8f); }
+            int np = 0; for (auto& q : plan) if (q.arma < 0 && np++ % 6 == 0) { aPant(q.p.x, q.p.y, x1, y1); anilloPlan(x1, y1, 0xff30c8ff, .9f); }
             for (auto& a : plan) { if (a.arma < 0) continue;
-                uint32_t col = a.arma == 1 ? 0xffffe0a0 : 0xff40a0ff;
+                uint32_t col = a.arma == 1 ? 0xff30c8ff : 0xff40a0ff;
                 if (a.arma <= 1) { float dx = cosf(a.ang), dy = -sinf(a.ang), largo = a.arma ? BREACH_ALCANCE : CRASH_ALCANCE + CRASH_CANON;
-                    for (float s = 20; s <= largo; s += a.arma ? 24 : 14) { aPant(a.p.x + dx * s, a.p.y + dy * s, x1, y1); float r = a.arma ? 2.5f : 3.5f; rectUI(x1 - r, y1 - r, x1 + r, y1 + r, col, .9f); } }
+                    for (float s = 40; s <= largo; s += 80) { aPant(a.p.x + dx * s, a.p.y + dy * s, x1, y1); anilloPlan(x1, y1, col, a.arma ? .9f - .5f * s / largo : .9f); } }
                 aPant(a.p.x, a.p.y, x1, y1); rectUI(x1 - 6, y1 - 6, x1 + 6, y1 + 6, col, .9f);
             }
         }
