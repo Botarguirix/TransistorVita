@@ -572,7 +572,7 @@ int main() {
             int obj = objetivoDe(p, ang, pBounce.alcanceFijar, pBounce.arcoFijar);
             cosm = ang; ag = aBounce >= 0 ? aBounce : aSpark; paso = 0; tPaso = 0; disparaBounce(p, ang, obj); abanico("Jumper", p, ang, pBounce.dano, pBounce.alcance); enfBounce = pBounce.enfria; tQuieta = pBounce.quieta; nuevo &= ~bBounce;
         }
-        if ((nuevo & bMask) && fase == F_NADA && banderas["PlayerArmed"] && armasSi && !G.sinMando && pMask.ok && enfMask <= 0 && redOculta <= 0) { ponMascara(p); nuevo &= ~bMask; }
+        if ((nuevo & bMask) && fLibre("Hide") && banderas["PlayerArmed"] && armasSi && !G.sinMando && pMask.ok && enfMask <= 0 && redOculta <= 0) { ponMascara(p); nuevo &= ~bMask; }
         if ((nuevo & bBlink) && fLibre("Blink") && poderLibre && pBlink.ok && enfBlink <= 0 && aBlinkSale >= 0) {
             if (sx || sy) ang = angulo(atan2f(sy, sx));
             cosm = ang; ag = aBlinkSale; paso = 0; tPaso = 0; empiezaBlink(p, ang); enfBlink = pBlink.enfria; nuevo &= ~bBlink;

@@ -24,6 +24,7 @@ static std::string mej[4][2], pasivas[4]; static int mejGolpes = 0, mejPuestas =
 static const FichaMejora* fichaDe(const std::string& c) { for (auto& f : FICHAS) if (c == f.arma) return &f; return nullptr; }
 static int ranuraAct(const std::string& arma) { for (int i = 0; i < 4; i++) if (mano[i] == arma && cartas.count(arma)) return i; return -1; }
 static bool mejDe(const std::string& arma, const char* m) { int r = ranuraAct(arma); return r >= 0 && (mej[r][0] == m || mej[r][1] == m); }
+static bool mejTiene(const char* arma) { int r = ranuraAct(arma); return r >= 0 && (!mej[r][0].empty() || !mej[r][1].empty()); }
 static bool pasDe(const char* m) { for (auto& p : pasivas) if (p == m) return true; return false; }
 static bool abiertaMej(int r, int k) { static const char* B[4] = {"BONUS_UPGRADE_SLOT_A", "BONUS_UPGRADE_SLOT_X", "BONUS_UPGRADE_SLOT_Y", "BONUS_UPGRADE_SLOT_B"}; return k == 0 || banderas[B[r]]; }
 static bool abiertaPas(int i) { auto it = contadores.find("MAX_PASSIVE_SIZE"); return it != contadores.end() && i < it->second; }
@@ -73,6 +74,7 @@ static float mejDano(int c, const std::string& arma, float dano, bool espalda) {
 static bool mejAturde(const std::string& arma) { return !enCadena && mejDe(arma, "Slam"); }
 static void mejTras(int c, const std::string& armaR, float dano) {
     if (enCadena || vivas[c].tipo < 0) return; const std::string arma = armaR; int r = ranuraAct(arma); if (r < 0 || (mej[r][0].empty() && mej[r][1].empty())) return; enCadena = true; mejGolpes++;
+    { static std::set<std::string> vistas; if (vistas.insert(arma).second) apunta("  mejora: %s da con %s %s\n", arma.c_str(), mej[r][0].c_str(), mej[r][1].c_str()); }
     V2 o{cosas[c].x, cosas[c].y}, dir = dirGolpe; const char* nom = "mejora";
     if (mejDe(arma, "Heal") && redVida > 0) { float a = redVida; redVida = std::min(RED_VIDA, redVida + dano * .02f); if (redVida > a) trasCura(-1, a / RED_VIDA, redVida / RED_VIDA); }
     if (mejDe(arma, "Orb")) campos.push_back({o, 3, 0, c});

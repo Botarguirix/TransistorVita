@@ -21,7 +21,7 @@ Criterio para cerrar un hito: visto en la Vita (capturas y registro), a 60 fps, 
 | 7 | Welcome01 entero | 🔶 con el piloto en la Vita; falta jugarlo a mano · [HITO7](HITO7.md) |
 | 8 | Menú MODS, guardado, convertidor, icono y LiveArea | 🔶 instalado en la Vita; falta que el usuario instale desde cero · [HITO8](HITO8.md) |
 | 9 | **Historia completa**: todos los mapas, jefes, duelo final, créditos y paso a Recursión | ✅ con el piloto en la .79; ⚠️ falta jugarla a mano. Sin recorrer: ramas opcionales y la Recursión entera |
-| 10 | **Combate completo**: las 16 funciones, mejoras, pasivas, memoria, sobrecarga (se pierden funciones), limitadores | 🖥️ visto en partidas de prueba; cada mejora por separado, sin comprobar una a una |
+| 10 | **Combate completo**: las 16 funciones, mejoras, pasivas, memoria, sobrecarga (se pierden funciones), limitadores | 🖥️ visto en partidas de prueba. 24-12: las mejoras ya actúan también en Flood(), Switch(), Void() y Help(), y Mask() con Blink(); el efecto de cada mejora, sin comprobar uno a uno |
 | 11 | **Recursión y Sandbox**: enemigos sorteados y los seis retos | 🖥️ el piloto gana el de supervivencia y pasa oleadas del sin fin; los demás se juegan sin errores, pero no los ha ganado |
 | 12 | **Acabado visual y sonido** | 🖥️ enemigos tapados por las fachadas, desenfoque radial, luces y capas que cambian los guiones; ver «Límites conocidos» |
 | 13 | Todo en Vita3K | 🔶 comprobados Welcome01 y la primera pelea de Goldwalk01; otros mapas, solo con versiones anteriores |
@@ -38,6 +38,7 @@ Media del fotograma según el registro, sin capturas, salvo donde se dice.
 | Showdown01 | 45 fps | 60 fps (escena a 720×408, interfaz a 960×544) |
 
 - Welcome01, Cycle01, Flashback01 y Boat01 iban a 60; Stage01, Stage02, Doors01 y Sandbox01, a 56–59, y Goldwalk01 a 46 (todos con la versión anterior, sin volver a medir).
+- **24-12-2026, con la versión de ese día** (100-200 s por mapa, el piloto jugando desde la entrada): Canals01 58 fps, Stage01 57, Goldwalk01, Doors01 y Monster01 56, Stage02 54. Sin errores de guion. Quedan tirones sueltos de 0,3 a 0,6 s, causa sin mirar.
 - Memoria: 100,1 de 112 MB como mucho en los cuatro mapas de la tabla.
 - Arreglado: los enemigos de apoyo y el piloto repasaban en cada fotograma las miles de cosas del mapa; los choques calculan sus ejes una sola vez.
 

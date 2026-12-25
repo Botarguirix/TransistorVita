@@ -47,6 +47,7 @@ static void preparaFunciones() {
 static bool funLibre(int f) { return funAct.f < 0 && funs[f].d.ok && funs[f].enf <= 0 && !(f == FN_HELP && mascota.vivo); }
 
 // ---- lo que hacen al dar ----
+static bool mejTiene(const char* arma);      // mejoras.cpp: la funcion esta en un boton y lleva alguna mejora
 static void funDana(int c, int f, float dano, V2 dir) {
     if (dano <= 0) return; const Funcion& k = funs[f]; dirGolpe = dir; bool uni = uniViva(c);
     golpe(c, dano, false, k.nom);
@@ -59,7 +60,7 @@ static void funToca(int c, FunProy& q) {
     const Funcion& k = funs[q.f]; bool uni = uniViva(c); q.vivo = false;
     if (intocables.count(c)) { golpe(c, 0, false, k.nom); return; }
     if (uni && q.f == FN_PURGE) { EstadoUni& e = estados[c]; e.veneno = venenoDura; e.vTic = 0; e.vDano = 0; suenaEn("SFX/Player Sounds/Weapon_Sidearm_Fire", cosas[c].x, cosas[c].y); apunta("  combate: Purge() envenena a %s (%u)\n", cosas[c].nombre.c_str(), cosas[c].id); }
-    if (uni && q.f == FN_SWITCH) { suenaEn("SFX/Player Sounds/Weapon_Charm_Impact", cosas[c].x, cosas[c].y); ponAliado(c, charmDura); return; }
+    if (uni && q.f == FN_SWITCH) { suenaEn("SFX/Player Sounds/Weapon_Charm_Impact", cosas[c].x, cosas[c].y); if (mejTiene(k.arma)) golpe(c, 0, false, k.nom); if (uniViva(c)) ponAliado(c, charmDura); return; }      // Switch() y Void() no quitan vida: el golpe de 0 es para sus mejoras
     if (uni && q.f == FN_GET) { suenaEn("SFX/Player Sounds/Weapon_Hook_Impact", cosas[c].x, cosas[c].y); fxPonEn("HookTrailEnd", cosas[c].x, cosas[c].y, 1, k.oz);
         V2 r = oidoRed; float dx = r.x - cosas[c].x, dy = r.y - cosas[c].y, L = std::max(1.f, hypotf(dx, dy)), falta = std::max(0.f, L - 90); dirGolpe = {dx / L, dy / L};
         const Attrs* u = datosUni(c); float grip = u ? num(*u, "Thing.Grip", 5) : 5; golpe(c, k.d.dano, false, k.nom); if (uniViva(c)) { lanza(c, falta * grip, 0); auto it = lanzadas.find(c); if (it != lanzadas.end()) it->second.aire = false; }      // APROXIMADO: el tiron, la velocidad justa para llegar hasta Red
@@ -69,8 +70,10 @@ static void funToca(int c, FunProy& q) {
 static void funZona(V2 o, int f, float dano, bool callado) {
     const Funcion& k = funs[f]; float ry = std::max(k.d.radioY, .01f);
     PARA_VIVOS(size_t, c) { if (!blanco((int)c) && !obsViva((int)c)) continue; V2 z = dondeDa((int)c); float dx = z.x - o.x, dy = (z.y - o.y) / ry, r = k.d.radio + radioDe((int)c) * .5f; if (dx * dx + dy * dy > r * r) continue;
-        if (f == FN_VOID) { if (!uniViva((int)c)) continue; EstadoUni& e = estados[c]; e.vacio = voidDura; e.nVacio = std::min(voidTope, e.nVacio + 1); apunta("  combate: Void() debilita a %s (%u), %d\n", cosas[c].nombre.c_str(), cosas[c].id, e.nVacio); lanza((int)c, 0, k.sube); continue; }
-        if (callado) danaCallado((int)c, dano, k.arma); else { float L = std::max(1.f, hypotf(z.x - o.x, z.y - o.y)); funDana((int)c, f, dano, {(z.x - o.x) / L, (z.y - o.y) / L}); } }
+        if (f == FN_VOID) { if (!uniViva((int)c)) continue; EstadoUni& e = estados[c]; e.vacio = voidDura; e.nVacio = std::min(voidTope, e.nVacio + 1); apunta("  combate: Void() debilita a %s (%u), %d\n", cosas[c].nombre.c_str(), cosas[c].id, e.nVacio); lanza((int)c, 0, k.sube); if (mejTiene(k.arma)) golpe((int)c, 0, false, k.nom); continue; }
+        if (callado) {      // Flood(): pellizcos; con mejoras, uno cada medio segundo va como golpe para que salten (APROXIMADO)
+            static std::map<int, float> ultimo; float& u = ultimo[(int)c]; if (mejTiene(k.arma) && uniViva((int)c) && (relojG - u > .5f || relojG < u)) { u = relojG; golpe((int)c, dano, false, k.nom); } else danaCallado((int)c, mejDano((int)c, k.arma, dano, false), k.arma); }
+        else { float L = std::max(1.f, hypotf(z.x - o.x, z.y - o.y)); funDana((int)c, f, dano, {(z.x - o.x) / L, (z.y - o.y) / L}); } }
 }
 // ---- soltarla ----
 static void abanico(const std::string& arma, V2 p, float ang, float dano, float alcance);      // mejoras.cpp
@@ -129,7 +132,7 @@ static void funcionesPaso(float dt, float dtMundo) {
     // el companero: va al enemigo mas cercano y le da; sin enemigos, detras de Red
     if (mascota.vivo && G.red) { V2 meta = *G.red; int e = -1; float mejor = MASCOTA_VISTA; PARA_VIVOS(size_t, c) if (blanco((int)c) && !aliada((int)c)) { float d = hypotf(cosas[c].x - mascota.p.x, cosas[c].y - mascota.p.y); if (d < mejor) { mejor = d; e = (int)c; meta = {cosas[c].x, cosas[c].y}; } }
         float dx = meta.x - mascota.p.x, dy = meta.y - mascota.p.y, d = std::max(1.f, hypotf(dx, dy)), cerca = e >= 0 ? radioDe(e) + 30 : 110; mascota.anda = false; if (mascota.ataca > 0) mascota.ataca -= dtMundo;
-        if ((mascota.espera -= dtMundo) <= 0) { if (d > cerca) { float st = std::min(d - cerca, 335 * dtMundo); mascota.p = mueve(mascota.p, {dx / d * st, dy / d * st}); mascota.anda = st > .1f; } else if (e >= 0) { mascota.espera = MASCOTA_CADA; mascota.ataca = .4f; dirGolpe = {dx / d, dy / d}; suenaEn("SFX/Enemy Sounds/Flusher/FlusherFire", mascota.p.x, mascota.p.y); golpe(e, MASCOTA_DANO, false, "Luna"); } }
+        if ((mascota.espera -= dtMundo) <= 0) { if (d > cerca) { float st = std::min(d - cerca, 335 * dtMundo); mascota.p = mueve(mascota.p, {dx / d * st, dy / d * st}); mascota.anda = st > .1f; } else if (e >= 0) { mascota.espera = MASCOTA_CADA; mascota.ataca = .4f; dirGolpe = {dx / d, dy / d}; suenaEn("SFX/Enemy Sounds/Flusher/FlusherFire", mascota.p.x, mascota.p.y); golpe(e, MASCOTA_DANO, false, mejTiene("Summon") ? "Help()" : "Luna"); } }
         if (d > 1) mascota.ang = atan2f(-dy, dx); if (hypotf(G.red->x - mascota.p.x, G.red->y - mascota.p.y) > 1800) mascota.p = *G.red; }
 }
 template <class S> static void funcionesDibuja(S aPant, float escPant) {
