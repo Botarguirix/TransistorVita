@@ -129,11 +129,14 @@ static void anilloPlan(float x, float y, uint32_t c, float a) {      // ovalo hu
 static float turnoPrevision(int c, std::vector<std::string>& lineas) {
     float vida = vivas[c].vida; if (fase != F_PLANEA) return vida; bool aturdida = vivas[c].aturde > 0;
     const V2 z = dondeDa(c); const float R = radioDe(c);
+    // la unidad mas cercana a la Red planeada es el blanco: en ella salen tambien los ataques que no llegan (APROXIMADO)
+    bool blancoCerca = !plan.empty(); if (blancoCerca) { const V2 r = plan.back().p; const float mia = hypotf(z.x - r.x, z.y - r.y);
+        for (int o = 0; o < (int)vivas.size() && o < (int)cosas.size(); o++) if (o != c && vivas[o].tipo >= 0 && vivas[o].vida > 0 && cosas[o].activa && !aliada(o)) { const V2 w = dondeDa(o); if (hypotf(w.x - r.x, w.y - r.y) < mia) { blancoCerca = false; break; } } }
     for (auto& q : plan) { if (q.arma != 0 && q.arma != 1) continue;
         float dx = z.x - q.p.x, dy = z.y - q.p.y, ux = cosf(q.ang), uy = -sinf(q.ang), a = dx * ux + dy * uy, l = fabsf(dx * uy - dy * ux);
         const bool da = q.arma ? a > BREACH_CANON - BREACH_X - R && a < BREACH_ALCANCE + BREACH_CANON + BREACH_X + R && l < BREACH_Y + R
                                : a > CRASH_CANON + BALA_X0 - R && a < CRASH_ALCANCE + CRASH_CANON + BALA_X1 + R && l < BALA_Y + R;
-        if (!da) continue;
+        if (!da) { if (blancoCerca) lineas.push_back(std::string("> ") + (q.arma ? "Breach(): " : "Crash(): ") + "0 (FUERA DE ALCANCE)"); continue; }
         const bool combo = q.arma == 1 && aturdida; const float d = (q.arma ? BREACH_DANO : CRASH_DANO) * (combo ? COMBO_MULT : 1);
         vida = std::max(0.f, vida - d); if (q.arma == 0) aturdida = true;
         lineas.push_back(std::string("> ") + (q.arma ? "Breach(): " : "Crash(): ") + std::to_string((int)d) + (combo ? " (COMBO)" : ""));
@@ -146,6 +149,7 @@ static float planA = 0;           // fundido de entrada y salida del aspecto de 
 template <class S> static void turnoDibuja(S aPant, float esc, float dt) {
     planA = std::max(0.f, std::min(1.f, planA + (fase == F_PLANEA ? dt : -dt) * 4));
     escOscura = planA;
+    cosaRoja = -1; if (fase == F_PLANEA) { float a = redAng; apuntado = -1; if (apuntaBreach({red.x, red.y}, a, true) && apuntado >= 0 && apuntado < (int)cosas.size() && vivas[apuntado].tipo >= 0) cosaRoja = apuntado; }
     if (planA > 0) { sinOscurecer.assign(obs.size(), 0); for (int c = 0; c < (int)vivas.size() && c < (int)cosas.size(); c++) if (vivas[c].obs >= 0 && cosas[c].dib >= 0) sinOscurecer[cosas[c].dib] = 1; }
     if (planA > 0) {
         const float PASO = 64; float x0, y0, x1, y1; aPant(redFija.x, redFija.y, x0, y0); (void)x0; (void)y0;

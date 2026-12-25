@@ -76,16 +76,17 @@ static bool hayUsable(V2 r) {
 }
 // AutoLockRange/ArcDistance: si hay un enemigo vivo (o un cubo que se rompe) delante y cerca, Red se gira hacia el
 static int fijado = -1;        // LockAttackTarget del guion: si sigue vivo, el objetivo es ese
+static int apuntado = -1;      // el ultimo blanco elegido (Turn() lo resalta)
 static bool apuntaArma(V2 p, float& ang, float alcance, float arco) {
     float dx0 = cosf(ang), dy0 = -sinf(ang), mejor = 1e9f; int k = -1;
-    if (fijado >= 0 && blanco(fijado)) { V2 q = dondeDa(fijado); ang = angulo(atan2f(-(q.y - p.y), q.x - p.x)); return true; }
+    if (fijado >= 0 && blanco(fijado)) { V2 q = dondeDa(fijado); ang = angulo(atan2f(-(q.y - p.y), q.x - p.x)); apuntado = fijado; return true; }
     PARA_VIVOS(size_t, c) if (blanco((int)c) || obsViva((int)c)) {
         V2 q = dondeDa((int)c); float dx = q.x - p.x, dy = q.y - p.y, d = sqrtf(dx * dx + dy * dy), lado = fabsf(dx * dy0 - dy * dx0), frente = dx * dx0 + dy * dy0;
         if (vivas[c].obs >= 0) d += 100;       // los enemigos primero
         if (d < alcance && (frente > 0 || d < 80) && lado < arco && d < mejor) { mejor = d; k = (int)c; }
     }
     if (k < 0) return false;
-    { V2 q = dondeDa(k); ang = angulo(atan2f(-(q.y - p.y), q.x - p.x)); } return true;
+    apuntado = k; { V2 q = dondeDa(k); ang = angulo(atan2f(-(q.y - p.y), q.x - p.x)); } return true;
 }
 static bool apuntaCrash(V2 p, float& ang) { return apuntaArma(p, ang, CRASH_FIJA, CRASH_ARCO); }
 static bool apuntaBreach(V2 p, float& ang, bool planeando = false) { return apuntaArma(p, ang, 600, planeando ? 220 : 100); }      // AutoLockRange 600, ArcDistance 100 (220 en Turn())

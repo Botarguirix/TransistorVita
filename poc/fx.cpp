@@ -230,6 +230,7 @@ template <class P, class S> static void fxDibuja(P pos, S aPant, float escPant, 
         if (op <= 0) continue;
         float sx, sy; if (fxEnPantalla) { es *= .5f / escPant; sx = (fj->second.x + v.dx + a.ox) * .5f; sy = (fj->second.y + v.dy + a.oy) * 544 / 1080.f; } else aPant(q.x + v.dx + a.ox * v.esc, q.y + v.dy + a.oy * v.esc, sx, sy); sy -= (v.oz + zS + (w ? w->z : 0)) * .866f * escPant;
         uint32_t c = 0xff000000 | (uint32_t)(std::min(1.f, a.b) * 255) << 16 | (uint32_t)(std::min(1.f, a.g) * 255) << 8 | (uint32_t)(std::min(1.f, a.r) * 255);
+        if (cosaRoja >= 0 && v.cosa == cosaRoja) c = (c & 0xff0000ff) | ((c >> 8 & 255) * 80 >> 8) << 8 | ((c >> 16 & 255) * 80 >> 8) << 16;
         if (w && w->tipo >= 0 && w->rojo > 0 && w->golpe <= 0 && (a.nom == uniTipos[w->tipo].gr || a.nom == uniTipos[w->tipo].pa || a.nom == uniTipos[w->tipo].golpe)) c = 0xff3030ff;       // tras el destello, la unidad queda roja (medido en el juego: hasta 0,3 s despues del golpe)
         if (a.vid >= 0 && w && a.nom.compare(0, 7, "Haunter") == 0 && a.nom.size() > 4 && a.nom.compare(a.nom.size() - 4, 4, "Head") == 0)      // la cabeza, sobre el cuello del cuerpo
             for (auto& b : fxVivas) if (b.cosa == v.cosa && fxAnims[b.a].vid >= 0 && !fxVideos[fxAnims[b.a].vid].cuello.empty()) {

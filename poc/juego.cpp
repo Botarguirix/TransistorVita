@@ -153,7 +153,7 @@ int main() {
     vglSetupRenderTargetScenesNum(1, 4);
     vglInitExtended(0, 960, 544, 16 * 1024 * 1024, SCE_GXM_MULTISAMPLE_NONE); vglWaitVblankStart(GL_TRUE);
     scePowerSetArmClockFrequency(444); scePowerSetBusClockFrequency(222); scePowerSetGpuClockFrequency(222); scePowerSetGpuXbarClockFrequency(166);
-    pS = programa(vsS, fsS); pB = programa(vsB, fsB); uD = glGetUniformLocation(pB, "uD"); uU = glGetUniformLocation(pB, "uU"); pC = programa(vsC, fsC); pT = programa(vsC, fsT); preparaRadial(); nota("programas hechos\n");
+    pS = programa(vsS, fsS); pW = programa(vsS, fsW); pB = programa(vsB, fsB); uD = glGetUniformLocation(pB, "uD"); uU = glGetUniformLocation(pB, "uU"); pC = programa(vsC, fsC); pT = programa(vsC, fsT); preparaRadial(); nota("programas hechos\n");
     static const float q[20] = {-1, 1, 0, 0, 1, 1, 1, 0, 1, 1, -1, -1, 0, 0, 0, 1, -1, 0, 1, 0};
     glGenBuffers(1, &bufV); glGenBuffers(1, &bufI); glGenBuffers(1, &bufP); glGenBuffers(1, &bufF); glBindBuffer(GL_ARRAY_BUFFER, bufF); glBufferData(GL_ARRAY_BUFFER, sizeof q, q, GL_STATIC_DRAW);
     for (int i = 0; i < 3; i++) glEnableVertexAttribArray(i);
@@ -669,7 +669,7 @@ int main() {
         if (redGolpe > 0) for (auto& k : red.c) k = (k & 0xff0000ff) | 0x0000ff | ((uint32_t)(((k >> 8) & 255) * .4f) << 8) | ((uint32_t)(((k >> 16) & 255) * .4f) << 16);
         if (redOculta > 0) for (auto& k : red.c) k = (k & 0xffffff) | (uint32_t)((k >> 24) * (1 - maskOpac)) << 24;      // Mask(): STEALTH Modifier
         red.on = G.redOpac > 0 && !idVehiculo; red.x += redTemblor.x; red.y += redTemblor.y; redAng = ang;
-        if (fase == F_PLANEA) for (auto& k : fantasma.c) k = (k & 0xffffff) | (uint32_t)(255 * .4f) << 24;      // FocusOpacity 0,4: la Red que se queda; la que se mueve, entera
+        red.silueta = fase == F_PLANEA; if (fase == F_PLANEA) for (auto& k : fantasma.c) k = (k & 0xffffff) | (uint32_t)(255 * .4f) << 24;      // FocusOpacity 0,4: la Red que se queda; la que se mueve, entera
         // vista cercana (1440) pensada para la pantalla de la Vita; con la camara clavada por un guion y Red con el mando se abre a la del original (1920) para que quepa la zona entera (ascensor de Elevators01)
         static float abre = 0; { float q = G.camFija && !G.sinMando ? 1.f : 0.f; if (mapaActual == "Farewell01" && G.camFija && !G.camObj.empty() && G.camObj[0] >= 0) { int id = cosas[G.camObj[0]].id; if (id == 40034 || id == 40035 || id == 40002) q = 1; }      // los cuadros del final, enteros
           abre += std::max(-dt, std::min(dt, q - abre)); }

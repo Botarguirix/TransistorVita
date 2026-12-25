@@ -38,6 +38,7 @@ static void memoria(const char* q) {
 // ---- sombreadores (GLSL: vitaGL se cae al enlazar Cg por glShaderSource) ----
 static const char* vsS = "attribute vec3 aPos; attribute vec2 aUV; attribute vec4 aCol; varying vec2 vUV; varying vec4 vCol; void main() { gl_Position = vec4(aPos, 1.0); vUV = aUV; vCol = aCol; }";
 static const char* fsS = "precision mediump float; varying vec2 vUV; varying vec4 vCol; uniform sampler2D tex; void main() { vec4 t = texture2D(tex, vUV); gl_FragColor = vec4(t.rgb * vCol.rgb * 2.0, t.a * vCol.a); }";
+static const char* fsW = "precision mediump float; varying vec2 vUV; varying vec4 vCol; uniform sampler2D tex; void main() { vec4 t = texture2D(tex, vUV); gl_FragColor = vec4(mix(t.rgb, vec3(0.9, 0.95, 0.92) * t.a, 0.82), t.a * vCol.a); }";      // silueta palida: la Red planeada de Turn()
 static const char* vsP = "attribute vec3 aPos; attribute vec2 aUV; attribute vec4 aCol; attribute vec3 aMundo; attribute vec4 aMat; varying vec2 vUV; varying vec4 vCol; varying vec3 vMundo; varying vec4 vMat; void main() { gl_Position = vec4(aPos, 1.0); vUV = aUV; vCol = aCol; vMundo = aMundo; vMat = aMat; }";
 static const char* fsP = "precision highp float; varying vec2 vUV; varying vec4 vCol; varying vec3 vMundo; varying vec4 vMat; uniform sampler2D tex; uniform vec4 uL[9]; vec3 luz(vec3 P, vec3 N, vec4 l, vec3 col, float dr) { vec3 L = l.xyz - P; float d = length(L); L = L / d; float a = l.w / (l.w + d); a = (a * a - 0.005) / 0.995; float q = dot(L, N) * dr + 1.0 - dr; return col * max(q * a, 0.0); } void main() { vec4 t = texture2D(tex, vUV) * vCol; vec3 N = vec3(0.0, vMat.w, vMat.w - 1.0); vec3 s = vec3(0.0, 0.0, 0.0); ";
 static const char* fsP2 = " vec3 a = mix(vec3(1.0, 1.0, 1.0), uL[0].rgb, vMat.x); gl_FragColor = vec4(t.rgb * (a + s * vMat.y), t.a); }";
@@ -205,7 +206,7 @@ static float VW = 1920, VH = 1088;
 static void (*capaMundo)(const std::function<float(float, float)>& z) = nullptr;      // las unidades, dentro de la escena: z(x, y del pie) da su profundidad
 static void (*capaUI)() = nullptr;      // interfaz encima de todo (la pone juego.cpp)
 static void vista(float w) { VW = w; VH = w * 544 / 960; }
-static GLuint pS, pP[5], pB, pC, pT; static GLint uL[5], uD, uU;
+static GLuint pS, pW, pP[5], pB, pC, pT; static GLint uL[5], uD, uU;
 static GLuint fb[3], ft[3], rb; static int RW, RH; static GLuint bufV, bufI, bufF, bufP;
 static GLuint juegos[2][2][3];
 static void destino(int k, int w, int h, bool prof) {
@@ -231,6 +232,7 @@ struct Tiempos { double recoge = 0, malla = 0, envia = 0, total = 0; int n = 0, 
 static std::vector<int> vis; static std::vector<VS> sv; static std::vector<VP> spv; static std::vector<uint16_t> si; static std::vector<Lote> lot;
 
 static void seis(int a, int b, int c, int d) { uint16_t m[6] = {(uint16_t)a, (uint16_t)b, (uint16_t)c, (uint16_t)b, (uint16_t)d, (uint16_t)c}; si.insert(si.end(), m, m + 6); }
+static int cosaRoja = -1;      // el enemigo apuntado al planear Turn(): se dibuja en rojo
 static std::vector<uint8_t> sinOscurecer;      // por obstaculo: los bloques de Proceso (con vida) siguen iluminados
 static float escOscura = 0;      // Turn() planeando: el escenario casi a negro (visto en el original); las unidades y Red no pasan por aqui
 static void pintaMalla(const Malla& k, const Ob& o, float cx, float cy, float z, size_t desde) {
@@ -247,17 +249,21 @@ static void pintaMalla(const Malla& k, const Ob& o, float cx, float cy, float z,
     lot.back().n = si.size() - lot.back().i0;
 }
 // un personaje dibujado entre el escenario (de momento solo Red): textura de video, centro de la imagen en (x, y + oy)
-struct Pj { bool on = false; float x, y, alto, w, h, oy; GLuint tex; uint32_t c[4]; } red, fantasma;      // fantasma: Red planeando con Turn() (red se queda quieta)
+struct Pj { bool on = false; float x, y, alto, w, h, oy; GLuint tex; uint32_t c[4]; bool silueta = false; } red, fantasma;      // fantasma: Red planeando con Turn() (red se queda quieta)
+static int silI0 = -1;      // primer indice del lote de la silueta, en este fotograma
 static void pintaRed(const Pj& red, float cx, float cy, float z) {
     const float ex = 2 / VW, ey = 2 / VH; float bx = red.x - cx, by = red.y + red.oy - cy, a = red.w / 2, b = red.h / 2; uint32_t q = sv.size();
     sv.push_back({(bx - a) * ex, -(by - b) * ey, z, 0, 0, red.c[0]}); sv.push_back({(bx + a) * ex, -(by - b) * ey, z, 1, 0, red.c[1]});
     sv.push_back({(bx - a) * ex, -(by + b) * ey, z, 0, 1, red.c[2]}); sv.push_back({(bx + a) * ex, -(by + b) * ey, z, 1, 1, red.c[3]});
-    lot.push_back({red.tex, (int)si.size(), 6, 0}); seis(q, q + 1, q + 2, q + 3);
+    lot.push_back({red.tex, (int)si.size(), 6, 0}); if (red.silueta) silI0 = (int)si.size(); seis(q, q + 1, q + 2, q + 3);
 }
-static void envia(size_t a, size_t b) { for (size_t i = a; i < b; i++) { glBindTexture(GL_TEXTURE_2D, lot[i].t); glDrawElements(GL_TRIANGLES, lot[i].n, GL_UNSIGNED_SHORT, (void*)(intptr_t)(lot[i].i0 * 2)); } }
 static void formatoS() {
     glUseProgram(pS); glBindBuffer(GL_ARRAY_BUFFER, bufV);
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 24, (void*)0); glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 24, (void*)12); glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, 24, (void*)20);
+}
+static void envia(size_t a, size_t b) {      // el lote de la silueta va con su sombreador
+    for (size_t i = a; i < b; i++) { const bool sil = lot[i].i0 == silI0; if (sil) { formatoS(); glUseProgram(pW); }
+        glBindTexture(GL_TEXTURE_2D, lot[i].t); glDrawElements(GL_TRIANGLES, lot[i].n, GL_UNSIGNED_SHORT, (void*)(intptr_t)(lot[i].i0 * 2)); if (sil) formatoS(); }
 }
 
 static void dibuja(float cx, float cy, int modo, Tiempos& r) {
@@ -277,7 +283,7 @@ static void dibuja(float cx, float cy, int modo, Tiempos& r) {
     size_t nMundo = vis.size();
     for (size_t i = 0; i < fijo.size(); i++) if (fijo[i] && !oculto[i] && opac[i] > 0) vis.push_back(i);   // lo fijo a la pantalla, encima de todo
     uint64_t t1 = us();
-    int n = vis.size(); sv.clear(); spv.clear(); si.clear(); lot.clear(); float dz = 1.8f / (n + 2);
+    int n = vis.size(); sv.clear(); spv.clear(); si.clear(); silI0 = -1, lot.clear(); float dz = 1.8f / (n + 2);
     // lo opaco, de delante a detras: tapa lo que queda debajo
     if (modo & OCULTA) for (int k = n - 1; k >= 0; k--) if (vis[k] >= 0 && opac[vis[k]] >= 1 && opaca[vis[k]].nx && sv.size() < 30000) pintaMalla(opaca[vis[k]], obs[vis[k]], cx, cy, .9f - dz * (k + 1), 0);
     size_t corte = lot.size();
@@ -366,7 +372,7 @@ int main() {
     vglInitExtended(0, 960, 544, 16 * 1024 * 1024, SCE_GXM_MULTISAMPLE_NONE); vglWaitVblankStart(GL_FALSE);
     scePowerSetArmClockFrequency(444); scePowerSetBusClockFrequency(222); scePowerSetGpuClockFrequency(222); scePowerSetGpuXbarClockFrequency(166);
     memoria("al empezar");
-    pS = programa(vsS, fsS); for (int i = 0; i < 5; i++) { pP[i] = programaLuz(i); uL[i] = glGetUniformLocation(pP[i], "uL"); }
+    pS = programa(vsS, fsS); pW = programa(vsS, fsW); for (int i = 0; i < 5; i++) { pP[i] = programaLuz(i); uL[i] = glGetUniformLocation(pP[i], "uL"); }
     pB = programa(vsB, fsB); uD = glGetUniformLocation(pB, "uD"); uU = glGetUniformLocation(pB, "uU"); pC = programa(vsC, fsC); pT = programa(vsC, fsT);
     static const float q[20] = {-1, 1, 0, 0, 1, 1, 1, 0, 1, 1, -1, -1, 0, 0, 0, 1, -1, 0, 1, 0};
     glGenBuffers(1, &bufV); glGenBuffers(1, &bufI); glGenBuffers(1, &bufP); glGenBuffers(1, &bufF); glBindBuffer(GL_ARRAY_BUFFER, bufF); glBufferData(GL_ARRAY_BUFFER, sizeof q, q, GL_STATIC_DRAW);
