@@ -183,6 +183,7 @@ static void danaCallado(int c, float dano, const char* arma) {
     if (w.vida <= 0) { if (w.obs >= 0) rompe(c); else if (c == esRoyce) royceCae(c); else muere(c); } else if (esEspina(c)) cabezaGolpeada(c, antes);
     armaUlt.clear();
 }
+static bool deAbanico = false;      // un disparo lateral de Spark() como mejora: cuenta como golpe de Red
 static void golpe(int c, float dano, bool aturde = true, const char* arma = nullptr) {
     armaUlt = !arma ? (aturde ? "Slam" : "Snipe") : !strcmp(arma, "Spark()") ? "ClusterbombGP" : !strcmp(arma, "Bounce()") ? "Jumper" : esFuncion(arma) ? armaDeFuncion(arma) : arma; struct Quita { ~Quita() { armaUlt.clear(); } } quitaArma;
     if (vivas[c].huevo >= 0) { if (conEscudo.erase(c)) { fxQuita("EggShield", c); suenaEn("SFX/Enemy Sounds/EnergyShieldOnHit", cosas[c].x, cosas[c].y); apunta("  combate: una celula pierde el escudo\n"); } return; }
@@ -191,7 +192,7 @@ static void golpe(int c, float dano, bool aturde = true, const char* arma = null
         for (auto& d : disp) if (d.tipo == "OnHit" && armaVale(d, armaUlt) && std::find(d.cosasDe.begin(), d.cosasDe.end(), c) != d.cosasDe.end()) lanzaD(d, cosas[c].id); return; }
     { auto e = escudo.find(c); if (e != escudo.end() && e->second > 0) { suenaEn("SFX/Enemy Sounds/EnergyShieldOnHit", cosas[c].x, cosas[c].y); apunta("  combate: %s esta protegido\n", cosas[c].nombre.c_str()); return; } }
     if (critRed) { critRed = false; dano *= CRIT_MULT; criticosG++; sonidoToca("SFX/Player Sounds/Weapon_Hide_BackStab", C_EFECTO, false); apunta("  combate: critico (Mask()) sobre %s: %.0f\n", cosas[c].nombre.c_str(), dano); }
-    const bool deRed = !arma || !strcmp(arma, "Spark()") || !strcmp(arma, "Bounce()") || esFuncion(arma), unidad = vivas[c].obs < 0 && vivas[c].tipo >= 0; bool critico = false, espalda = false;
+    const bool deRed = deAbanico || !arma || !strcmp(arma, "Spark()") || !strcmp(arma, "Bounce()") || esFuncion(arma), unidad = vivas[c].obs < 0 && vivas[c].tipo >= 0; bool critico = false, espalda = false;
     if (c == esRoyce) dano = royceDano(c, dano);
     else if (deRed && unidad) { float m = 1;
         if ((!arma || strcmp(arma, "Spark()")) && porEspalda(c, m)) { dano *= m; critico = espalda = true; espaldasG++; apunta("  combate: por la espalda (x%.2f)\n", m); }       // Spark() no gana por la espalda (HelpText)

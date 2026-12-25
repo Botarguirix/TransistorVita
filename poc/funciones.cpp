@@ -47,6 +47,7 @@ static void preparaFunciones() {
 static bool funLibre(int f) { return funAct.f < 0 && funs[f].d.ok && funs[f].enf <= 0 && !(f == FN_HELP && mascota.vivo); }
 
 // ---- lo que hacen al dar ----
+static bool llevaSpark(const char* arma);      // Spark() como mejora: tres bombas en vez de una
 static bool mejTiene(const char* arma);      // mejoras.cpp: la funcion esta en un boton y lleva alguna mejora
 static void funDana(int c, int f, float dano, V2 dir) {
     if (dano <= 0) return; const Funcion& k = funs[f]; dirGolpe = dir; bool uni = uniViva(c);
@@ -56,7 +57,7 @@ static void funDana(int c, int f, float dano, V2 dir) {
     if (k.roba > 0 && uni) { float antes = redVida; redVida = std::min(RED_VIDA, redVida + dano * k.roba); if (redVida > antes) trasCura(-1, antes / RED_VIDA, redVida / RED_VIDA); }
 }
 static void funToca(int c, FunProy& q) {
-    if (q.dano >= 0) { q.vivo = false; dirGolpe = q.d; golpe(c, q.dano, false, q.arma.c_str()); return; }
+    if (q.dano >= 0) { q.vivo = false; dirGolpe = q.d; deAbanico = true; golpe(c, q.dano, false, q.arma.c_str()); deAbanico = false; return; }
     const Funcion& k = funs[q.f]; bool uni = uniViva(c); q.vivo = false;
     if (intocables.count(c)) { golpe(c, 0, false, k.nom); return; }
     if (uni && q.f == FN_PURGE) { EstadoUni& e = estados[c]; e.veneno = venenoDura; e.vTic = 0; e.vDano = 0; suenaEn("SFX/Player Sounds/Weapon_Sidearm_Fire", cosas[c].x, cosas[c].y); apunta("  combate: Purge() envenena a %s (%u)\n", cosas[c].nombre.c_str(), cosas[c].id); }
@@ -83,7 +84,7 @@ static void funDispara(int f, V2 p, float ang, int obj) {
     if (!d.sFuego.empty()) sonidoToca(d.sFuego, C_EFECTO, false); if (!d.sFuego2.empty() && rand() % 10 < 4) sonidoToca(d.sFuego2, C_EFECTO, false, 1.33f);
     disparaArg("OnWeaponFired", k.arma); apunta("  combate: %s hacia %.0f grados%s\n", k.nom, ang * 57.2958f, obj >= 0 ? " (fijado)" : "");
     if (f == FN_HELP) { mascota.vivo = true; mascota.p = mueve(p, {u.x * d.canon, u.y * d.canon}); mascota.ang = ang; mascota.espera = .5f; mascota.ataca = 0; suenaEn("SFX/Enemy Sounds/EnemyPhaseIn", p.x, p.y); return; }
-    if (f == FN_LOAD) { int n = 0; for (auto& b : funBombas) n += b.vivo; for (auto& b : funBombas) if (n >= bombasTope && b.vivo) { b.vivo = false; n--; } V2 q = mueve(p, {u.x * d.alcance, u.y * d.alcance}); funBombas.push_back({q, 60, 0, -1}); return; }      // FizzleOldSpawns: la mas vieja se va
+    if (f == FN_LOAD) { int n = 0; for (auto& b : funBombas) n += b.vivo; for (auto& b : funBombas) if (n >= bombasTope && b.vivo) { b.vivo = false; n--; } V2 q = mueve(p, {u.x * d.alcance, u.y * d.alcance}); funBombas.push_back({q, 60, 0, -1}); if (mejTiene(k.arma) && llevaSpark(k.arma)) for (float s : {-.4363f, .4363f}) funBombas.push_back({mueve(p, {cosf(ang + s) * d.alcance, -sinf(ang + s) * d.alcance}), 60, 0, -1}); return; }      // FizzleOldSpawns: la mas vieja se va
     FunProy q{f, boca, u, d.vel, d.alcance, k.espera, k.mecha}; q.obj = obj;
     if (f == FN_TAP) { q.p = p; q.mecha = 0; }
     if (f == FN_VOID) { q.p = obj >= 0 ? V2{cosas[obj].x, cosas[obj].y} : V2{p.x + u.x * d.alcance, p.y + u.y * d.alcance}; q.espera = 0; suenaEn("SFX/Player Sounds/Weapon_Might_Fuse", q.p.x, q.p.y); if (!d.grProy.empty()) fxPonEn(d.grProy, q.p.x, q.p.y, 1, 0, k.mecha); }

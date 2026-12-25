@@ -25,6 +25,7 @@ static const FichaMejora* fichaDe(const std::string& c) { for (auto& f : FICHAS)
 static int ranuraAct(const std::string& arma) { for (int i = 0; i < 4; i++) if (mano[i] == arma && cartas.count(arma)) return i; return -1; }
 static bool mejDe(const std::string& arma, const char* m) { int r = ranuraAct(arma); return r >= 0 && (mej[r][0] == m || mej[r][1] == m); }
 static bool mejTiene(const char* arma) { int r = ranuraAct(arma); return r >= 0 && (!mej[r][0].empty() || !mej[r][1].empty()); }
+static bool llevaSpark(const char* arma) { return mejDe(arma, "ClusterbombGP"); }
 static bool pasDe(const char* m) { for (auto& p : pasivas) if (p == m) return true; return false; }
 static bool abiertaMej(int r, int k) { static const char* B[4] = {"BONUS_UPGRADE_SLOT_A", "BONUS_UPGRADE_SLOT_X", "BONUS_UPGRADE_SLOT_Y", "BONUS_UPGRADE_SLOT_B"}; return k == 0 || banderas[B[r]]; }
 static bool abiertaPas(int i) { auto it = contadores.find("MAX_PASSIVE_SIZE"); return it != contadores.end() && i < it->second; }
@@ -67,7 +68,7 @@ static float cEscudo = 0, cReplica = 0, cCopia = 0, cPaquete = 0;
 static float mejDano(int c, const std::string& arma, float dano, bool espalda) {
     if (pasDe("Might")) dano *= 1.25f; if (superU && fase == F_EJECUTA) { superU = false; dano = std::max(dano, 500.f); apunta("  mejora: golpe de superusuario\n"); }
     if (enCadena) return dano;
-    if (mejDe(arma, "Might")) dano *= 1.5f; if (mejDe(arma, "Uppercut")) dano *= 1.25f; if (mejDe(arma, "Bomb")) dano *= 1.1f; if (mejDe(arma, "ClusterbombGP")) dano *= .5f; if (espalda && mejDe(arma, "Hide")) dano *= 1.25f;
+    if (mejDe(arma, "Might")) dano *= 1.5f; if (mejDe(arma, "Uppercut")) dano *= 1.25f; if (mejDe(arma, "Bomb")) dano *= 1.1f; if (mejDe(arma, "ClusterbombGP") && arma != "Heal" && arma != "Summon") dano *= .5f; if (espalda && mejDe(arma, "Hide")) dano *= 1.25f;      // Tap() y Help() no se triplican: sin castigo de Spark()
     if (mejDe(arma, "Hook") && G.red) dano *= 1 + .5f * std::min(1.f, hypotf(cosas[c].x - G.red->x, cosas[c].y - G.red->y) / 600);      // cuanto mas de lejos: APROXIMADO
     return dano;
 }
@@ -103,12 +104,20 @@ static float pasDanoRed(float d) {
     if (pasDe("Tracker") && cReplica <= 0 && G.red) { cReplica = .25f; int e = -1; float m = 650; PARA_VIVOS(int, k) if (blanco(k) && !aliada(k)) { float q = hypotf(cosas[k].x - G.red->x, cosas[k].y - G.red->y); if (q < m) { m = q; e = k; } } if (e >= 0) danaCallado(e, 10, "Tracker"); }
     return d;
 }
-static void pasMuere() { if (pasDe("Hide") && fase != F_EJECUTA && redOculta < 2 && G.red) redOculta = 2; }
+static bool ocultaLuego = false;      // lo eliminado dentro de Turn() cuenta al acabar
+static void pasMuere() { if (!pasDe("Hide") || !G.red) return; if (fase == F_EJECUTA) ocultaLuego = true; else if (redOculta < 2) redOculta = 2; }
 static void pasCelula(V2 p) { if (!pasDe("Charm")) return; int t = uniTipoDe("Speeder"); if (t < 0) return; int c = nuevaCosa("Speeder", {}, p.x, p.y, 1); if (c < 0) return; ponUnidad(c, t); Viva& w = vivas[c]; w.vida = 10; w.iaMira = w.iaAnda = w.iaAtaca = true; ponAliado(c, 1e9f); }      // solo si el mapa trae al Speeder (recorte del port)
 static float pasVel() { return pasDe("Hide") && redOculta > 0 ? 1.25f : 1; }
 static void pasTurn() { tocadosTurn.clear(); superU = pasDe("Summon") && rand() % 4 == 0; if (superU) { panelTxt = "SUPERUSUARIO"; panelT = 1.5f; apunta("  mejora: superusuario en este Turn()\n"); } }
+#ifndef __vita__
+static void pruebaMejoras(V2 red);
+#endif
 static void mejorasPaso(float dt, V2 red) {
+#ifndef __vita__
+    static bool dentro = false; if (!dentro) { dentro = true; pruebaMejoras(red); dentro = false; }
+#endif
     for (float* c : {&cEscudo, &cReplica, &cCopia}) if (*c > 0) *c -= dt;
+    if (ocultaLuego && fase != F_EJECUTA) { ocultaLuego = false; if (redOculta < 2) redOculta = 2; }
     if (pasDe("Slam") && redLento > 0) redLento = std::max(redLento, 1.f);
     if (pasDe("Orb") && fase == F_NADA && barra >= BARRA_MAX && redVida > 0 && redVida < RED_VIDA * .5f) redVida = std::min(RED_VIDA * .5f, redVida + 5 * dt);
     if (pasDe("Hook")) PARA_VIVOS(size_t, c) if (vivas[c].huevo >= 0 && !vivas[c].aire && cosas[c].activa && !falsos.count((int)c) && huevoTipos[vivas[c].huevo].dist >= 0) { float dx = red.x - cosas[c].x, dy = red.y - cosas[c].y, L = hypotf(dx, dy); if (L < 450 && L > 20) { cosas[c].x += dx / L * 320 * dt; cosas[c].y += dy / L * 320 * dt; } }      // fuerza: APROXIMADO
@@ -117,6 +126,54 @@ static void mejorasPaso(float dt, V2 red) {
     for (size_t i = 0; i < campos.size(); i++) { Campo q = campos[i]; q.t -= dt; if ((q.tic += dt) >= .1f) { q.tic -= .1f; PARA_VIVOS(int, k) if (blanco(k) && !aliada(k) && hypotf(cosas[k].x - q.p.x, (cosas[k].y - q.p.y) / .75f) < 90) danaCallado(k, 3, "Orb"); if (rand() % 3 == 0) fxPonEn("ArcPoison", q.p.x + azarEntre(-50, 50), q.p.y + azarEntre(-35, 35)); } campos[i] = q; }
     campos.erase(std::remove_if(campos.begin(), campos.end(), [](const Campo& q) { return q.t <= 0; }), campos.end());
 }
+// ---- PC, PRUEBAMEJ=1: cada mejora y cada pasiva una vez contra unidades de prueba, y lo que cambia ----
+#ifndef __vita__
+static void pruebaMejoras(V2 red) {
+    static bool hecha = getenv("PRUEBAMEJ") == nullptr; if (hecha || relojG < 4) return; int t = uniTipoDe("Speeder"); if (t < 0) return; hecha = true;
+    int mal = 0; auto dice = [&](const char* que, bool ok) { nota("prueba mejora: %s %s\n", que, ok ? "bien" : "MAL"); mal += !ok; };
+    std::vector<int> us;
+    auto limpia = [&] { for (int c : us) if (uniViva(c)) muere(c); us.clear(); campos.clear(); funProys.clear(); estados.clear(); for (auto& r : mej) for (auto& m : r) m.clear(); for (auto& p : pasivas) p.clear(); aplicaMejoras(); cEscudo = cReplica = cCopia = 0; hayCebo = false; redOculta = 0; redVida = RED_VIDA; };
+    auto unidad = [&](float dx, float dy) { int c = nuevaCosa("Speeder", {}, red.x + dx, red.y + dy, 1); ponUnidad(c, t); vivas[c].vida = 100000; us.push_back(c); return c; };
+    const char* M[4] = {"Slam", "Snipe", "ClusterbombGP", "Blink"}; for (int i = 0; i < 4; i++) { mano[i] = M[i]; cartas.insert(M[i]); }
+    auto pega = [&](int c) { float a = vivas[c].vida; golpe(c, 100, false, nullptr); return a - vivas[c].vida; };      // golpea Breach() (arma "Snipe", ranura 1)
+    limpia(); float base = pega(unidad(200, 0)); dice("sin mejoras", base > 0 && vivas[us[0]].aturde <= 0);
+    auto con = [&](const char* m) { limpia(); mej[1][0] = m; aplicaMejoras(); return unidad(200, 0); };
+    { int c = con("Slam"); pega(c); dice("Crash(): aturde", vivas[c].aturde > 0); }
+    { con("Snipe"); dice("Breach(): doble alcance y velocidad", BREACH_VEL == 8000 && BREACH_ALCANCE == 1600); }
+    { int c = con("ClusterbombGP"); float d = pega(c); abanico("Snipe", red, 0, 100, 500); float l = funProys.empty() ? 0 : [&] { float a = vivas[c].vida; FunProy q = funProys[0]; funToca(c, q); return a - vivas[c].vida; }(); dice("Spark(): tres disparos a la mitad", funProys.size() == 2 && d < base * .6f && d > base * .4f && l > base * .4f && l < base * .6f); }
+    { con("Blink"); dice("Jaunt(): se usa recargando Turn()", mejDe("Snipe", "Blink")); }
+    { int c = con("Orb"); pega(c); float a = vivas[c].vida; for (int i = 0; i < 40; i++) mejorasPaso(.1f, red); dice("Flood(): rastro que dana", a - vivas[c].vida > 0 && campos.empty()); }
+    { con("Bomb"); int o = unidad(280, 0); float a = vivas[o].vida; float d = pega(us[0]); dice("Load(): mas dano y estalla", d > base && a - vivas[o].vida > 0); }
+    { con("Sidearm"); dice("Ping(): Breach() mas barata", BREACH_COSTE < BREACH_COSTE0); }
+    { int c = con("Tracker"); pega(c); dice("Purge(): frena y dana 2 s", estados[c].veneno > 1.5f); }
+    { con("Jumper"); int o = unidad(350, 0); float a = vivas[o].vida; pega(us[0]); dice("Bounce(): salta a otro", a - vivas[o].vida > 0); }
+    { int c = con("Uppercut"); float d = pega(c); dice("Cull(): +25 % y lanza hacia arriba", d > base * 1.2f && lanzadas.count(c) && lanzadas[c].aire); }
+    { con("Hook"); int c = us[0]; lanzadas.erase(c); float d = pega(c); dice("Get(): atrae y mas dano de lejos", d > base && lanzadas.count(c)); }
+    { int c = con("Charm"); pega(c); dice("Switch(): de tu parte 5 s", aliada(c) && estados[c].aliado > 4); }
+    { con("Hide"); dice("Mask(): mas por la espalda", mejDano(us[0], "Snipe", 100, true) > mejDano(us[0], "Snipe", 100, false)); }
+    { int c = con("Might"); float d = pega(c); dice("Void(): +50 %", d > base * 1.45f && d < base * 1.55f); }
+    { int c = con("Heal"); redVida = RED_VIDA * .5f; pega(c); dice("Tap(): cura al golpear", redVida > RED_VIDA * .5f); }
+    { con("Summon"); armaUlt = "Snipe"; int n = 0; for (int i = 0; i < 200; i++) n += sinCelula(); armaUlt.clear(); dice("Help(): la mitad sin celula", n > 60 && n < 140); }
+    auto pas = [&](const char* m) { limpia(); pasivas[0] = m; aplicaMejoras(); return unidad(200, 0); };
+    { pas("Slam"); redLento = .4f; mejorasPaso(.01f, red); dice("pasiva Crash(): menos dano y nada frena", pasDanoRed(100) == 75 && redLento == 1); }
+    { pas("Snipe"); dice("pasiva Breach(): barra +20 %", BARRA_MAX == 120); }
+    { pas("ClusterbombGP"); pasDanoRed(10); dice("pasiva Spark(): copia que distrae", hayCebo); }
+    { pas("Blink"); dice("pasiva Jaunt(): recarga 25 % antes", REGEN == 37.5f); }
+    { pas("Orb"); redVida = RED_VIDA * .2f; int f = fase; float b = barra; fase = F_NADA; barra = BARRA_MAX; mejorasPaso(1, red); fase = f; barra = b; dice("pasiva Flood(): recupera vida", redVida > RED_VIDA * .2f); }
+    { pas("Bomb"); vivas[us[0]].iaMira = true; size_t n = funBombas.size(); cPaquete = 0; mejorasPaso(.1f, red); dice("pasiva Load(): paquete explosivo", funBombas.size() == n + 1); funBombas.clear(); }
+    { pas("Sidearm"); dice("pasiva Ping(): andar doble", COSTE_PIXEL == COSTE_PIXEL0 * .5f); }
+    { int c = pas("Tracker"); float a = vivas[c].vida; pasDanoRed(10); dice("pasiva Purge(): devuelve el golpe", a > vivas[c].vida); }
+    { pas("Jumper"); dice("pasiva Bounce(): escudo", pasDanoRed(100) == 0 && pasDanoRed(100) == 100); }
+    { int c = pas("Uppercut"); cosas[c].x = red.x; cosas[c].y = red.y; float a = vivas[c].vida; int f = fase; fase = F_EJECUTA; tocadosTurn.clear(); mejorasPaso(.01f, red); fase = f; dice("pasiva Cull(): tocar dana en Turn()", a > vivas[c].vida); }
+    { int c = pas("Hook"); Viva& w = vivas[c]; if (!huevoTipos.empty()) { int h = w.huevo; w.huevo = 0; float x = cosas[c].x; mejorasPaso(.1f, red); w.huevo = h; dice("pasiva Get(): atrae celulas", huevoTipos[0].dist < 0 || cosas[c].x < x); } else nota("prueba mejora: pasiva Get(): sin celulas en este mapa\n"); }
+    { pas("Charm"); size_t n = vivas.size(); pasCelula(red); bool ok = vivas.size() > n && aliada((int)n); dice("pasiva Switch(): aliado al recoger celula", ok); if (ok) us.push_back((int)n); }
+    { pas("Hide"); pasMuere(); bool ya = redOculta > 0; redOculta = 0; int f = fase; fase = F_EJECUTA; pasMuere(); fase = F_NADA; mejorasPaso(.01f, red); fase = f; dice("pasiva Mask(): ocultarse al eliminar, tambien en Turn()", ya && redOculta > 0); }
+    { pas("Might"); float d = pega(us[0]); dice("pasiva Void(): +25 %", d > base * 1.2f && d < base * 1.3f); }
+    { float v0; limpia(); v0 = RED_VIDA; pasivas[0] = "Heal"; aplicaMejoras(); dice("pasiva Tap(): +50 de vida", RED_VIDA == v0 + 50); }
+    { pas("Summon"); int n = 0; for (int i = 0; i < 200; i++) { pasTurn(); n += superU; } superU = false; dice("pasiva Help(): superusuario a veces", n > 20 && n < 90); }
+    limpia(); nota("prueba mejora: %d MAL\n", mal);
+}
+#endif
 static void mejorasGuarda(FILE* a) { for (int r = 0; r < 4; r++) { for (int k = 0; k < 2; k++) if (!mej[r][k].empty()) fprintf(a, "mejora=%d%d=%s\n", r, k, mej[r][k].c_str()); if (!pasivas[r].empty()) fprintf(a, "pasiva=%d=%s\n", r, pasivas[r].c_str()); } }
 static void mejorasLee(const std::string& k, const std::string& v) {
     if (k == "mejora" && v.size() > 3 && v[2] == '=' && v[0] >= '0' && v[0] < '4' && (v[1] == '0' || v[1] == '1')) mej[v[0] - '0'][v[1] - '0'] = v.substr(3);

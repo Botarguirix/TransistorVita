@@ -613,8 +613,8 @@ int main() {
           if (fase == F_PLANEA) turnoAnda(p0, p);
           G.movido = (p.x != p0.x || p.y != p0.y) && !G.redVa; }
         if (blinkE.activo) { p = pasoBlink(p, dtR); if (!blinkE.activo && ag == aBlinkSale && aBlinkVuelve >= 0) { ag = aBlinkVuelve; paso = 0; tPaso = 0; } }
-        if (angAt >= 0 && armaAt == 2) { ang = cosm = angAt; if (aSpark >= 0) { ag = aSpark; paso = 0; tPaso = 0; } disparaSpark(p, ang, objetivoSpark(p, ang)); angAt = -1; }      // Spark() planeado
-        if (angAt >= 0 && armaAt == 4) { ang = cosm = angAt; if (aSpark >= 0) { ag = aSpark; paso = 0; tPaso = 0; } disparaBounce(p, ang, objetivoDe(p, ang, pBounce.alcanceFijar, pBounce.arcoFijar)); angAt = -1; }      // Bounce() planeado
+        if (angAt >= 0 && armaAt == 2) { ang = cosm = angAt; if (aSpark >= 0) { ag = aSpark; paso = 0; tPaso = 0; } disparaSpark(p, ang, objetivoSpark(p, ang)); abanico("ClusterbombGP", p, ang, pSpark.dano, pSpark.alcance); angAt = -1; }      // Spark() planeado
+        if (angAt >= 0 && armaAt == 4) { ang = cosm = angAt; if (aSpark >= 0) { ag = aSpark; paso = 0; tPaso = 0; } disparaBounce(p, ang, objetivoDe(p, ang, pBounce.alcanceFijar, pBounce.arcoFijar)); abanico("Jumper", p, ang, pBounce.dano, pBounce.alcance); angAt = -1; }      // Bounce() planeado
         if (angAt >= 0 && armaAt == 5) { ponMascara(p); angAt = -1; }      // Mask() planeado
         if (angAt >= 0 && armaAt >= FN_ARMA0) { int f = armaAt - FN_ARMA0; ang = cosm = angAt; funAnima(f, true); funEmpieza(f, ang, objetivoDe(p, ang, funs[f].d.alcanceFijar, funs[f].arcoPlan), true); angAt = -1; }      // las demas, planeadas
         if (angAt >= 0 && armaAt == 3) { ang = cosm = angAt; if (aBlinkSale >= 0) { ag = aBlinkSale; paso = 0; tPaso = 0; } empiezaBlink(p, ang); angAt = -1; }       // Blink planeado: pasoBlink lleva a Red
