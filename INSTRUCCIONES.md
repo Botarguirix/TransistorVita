@@ -107,4 +107,4 @@ Los nombres con número (`IA4.txt`, `Sonidos11.txt`, `Fx_Welcome01l.bin`, `Paque
 | CUADRADO, TRIÁNGULO, CÍRCULO | Funciones de las ranuras 2–4 (Breach, Spark(), Blink; se cambian en los puntos de acceso) |
 | R | Turn(): planear; otra vez, ejecutar |
 | L | Deshacer al planear |
-| START | Menú MODS: fuente, subtítulos, tamaño de los subtítulos, vista y salir del juego |
+| SELECT | Menú MODS: fuente, subtítulos, tamaño de los subtítulos, vista y salir del juego |

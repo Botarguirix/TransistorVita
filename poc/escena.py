@@ -166,6 +166,7 @@ for t in things:
     if capa == 3: clave = (terr.get(t['CustomDrawLayer'], terr.get('Default', 0)))
     else: clave = 0
     if capa in (2, 4, 5, 7): alto = e * 1000          # estas capas se ordenan por tamano
+    if t['Name'].startswith('Auden_Title'): alto = 1e6 + int(t['Name'][11:13])      # la pintura del principio: nueve capas que van por su numero, no por la altura de cada imagen
     orden = (capa, clave, alto + t['SortModifier'], x, t['SortIndex'])
     plano = d.get('TMeshType') == 'Flat'
     dib.append((orden, g, x, y, offx, offy, t['OffsetZ'], w, h, ox*e, oy*e, -ang, t['ParallaxAmount'], col, m, fx, fy, plano, t['Id'], t['Active']))

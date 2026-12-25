@@ -312,6 +312,7 @@ static bool aRed(lua_State* l) { std::vector<int> r; objetivos(l, r); for (int c
 static void cuerpoMuerto(const std::string& n, int c);      // espina.cpp
 static int fPlayAnimation(lua_State* l) {
     std::string n = texto(l, "Name");
+    if (n == "BoxerOnHit") return 0;      // un temblor de 0,3 s del mismo dibujo del cadaver: puesto encima como efecto salia enorme y negro
     if (!aRed(l)) {      // en otras cosas: efecto de fx.cpp encima de la cosa (aproximado: no sustituye su imagen)
         std::vector<int> d; junta(l, d, "DestinationId", "DestinationIds", "DestinationName", "DestinationNames");
         if (!fxTiene(n) || d.empty()) { pedidas["PlayAnimation(otro)"]++; return 0; }

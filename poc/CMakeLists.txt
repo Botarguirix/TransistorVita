@@ -48,7 +48,7 @@ set(RELLENO 16384)      # ver relleno.c
 set_source_files_properties(relleno.c PROPERTIES COMPILE_DEFINITIONS RELLENO=${RELLENO})
 target_compile_options(trjuego PRIVATE -O2 -w -mfpu=neon -ffunction-sections -fdata-sections)
 target_link_options(trjuego PRIVATE -Wl,--gc-sections -Wl,-u,relleno_velf)      # quita codigo muerto; ademas, con ciertos tamanos vita-elf-create se caia (0xC0000374)
-target_link_libraries(trjuego PRIVATE vorbisfile vorbis ogg SceAudio_stub ${LIBS})
+target_link_libraries(trjuego PRIVATE vorbisfile vorbis ogg SceAudio_stub ScePvf_stub ${LIBS})
 vita_create_self(juego.bin trjuego UNSAFE)
 # Hito 8: icono y LiveArea propios (livearea.py) y las 15 fuentes libres del menu MODS (SIL OFL 1.1, con sus licencias)
 set(R ${CMAKE_CURRENT_SOURCE_DIR}/recursos)

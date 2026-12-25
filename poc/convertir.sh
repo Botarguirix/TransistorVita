@@ -105,7 +105,7 @@ Datos de Transistor para el port de PS Vita, sacados de TU copia del juego. Son 
 1. Instala el VPK del port (TransistorVita-v0.2.3-alpha.vpk) con VitaShell.
 2. Copia la carpeta transistor_poc entera a ux0:data/ de la consola (por FTP o USB desde VitaShell),
    para que quede ux0:data/transistor_poc/port1, port2, port3, mapas.
-3. Abre el juego. START abre el menu MODS (fuente, subtitulos, vista, salir).
+3. Abre el juego. SELECT abre el menu MODS (fuente, subtitulos, vista, salir).
 E
 N=$(find "$F" -type f | wc -l); T=$(du -sm "$F" | cut -f1)
 echo; echo "Listo: $N archivos, $T MB en work/para_la_vita/transistor_poc. Lee work/para_la_vita/LEEME.txt."

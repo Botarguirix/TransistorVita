@@ -46,7 +46,7 @@ poc/
   terminal.cpp     terminales
   mejora.cpp       subida de nivel, CardBuyScreen y HandScreen
   mundo.cpp        voces encadenadas, zonas de pelea, curas, resumen de la pelea
-  mods.cpp         menú MODS (START)
+  mods.cpp         menú MODS (SELECT)
   partida.cpp      guardado al salir del mapa
   fx.cpp, sonido.cpp, texto.cpp
   mapa.h           plataforma y obstáculos del mapa

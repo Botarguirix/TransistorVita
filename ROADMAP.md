@@ -43,6 +43,17 @@ Media del fotograma según el registro, sin capturas, salvo donde se dice.
 - Memoria: 100,1 de 112 MB como mucho en los cuatro mapas de la tabla.
 - Arreglado: los enemigos de apoyo y el piloto repasaban en cada fotograma las miles de cosas del mapa; los choques calculan sus ejes una sola vez.
 
+## Cambios respecto al original
+| Cambio | Por qué | Cómo se quita |
+|---|---|---|
+| El duelo final (Showdown01) dibuja el escenario a 720×408; la interfaz sigue a 960×544 | A 960×544 iba a 45 fps; así, a 60 | MODS → «Resolución del duelo final» → 960×544 |
+
+## MODS (25-12-2026)
+- 🖥️ Fila «Resolución del duelo final»: cambia en el momento en PC. Sin ver en la consola ni medir a 960×544 con la versión de hoy.
+- ⚠️ Las cuatro letras de la Vita (`scePvf`: negrita, normal, estrecha y con remates): escritas, **sin ver**. En PC no existen y Vita3K no tiene las fuentes del sistema (avisa «No se pudo leer» y sigue con la original).
+- 🖥️ Corregido: con las letras `.ttf` salían puntos entre palabras.
+- ⬜ Convertir los datos en la propia Vita (regla común 24): hoy hace falta un PC con Python y gcc.
+
 ## Límites conocidos
 - Los efectos sueltos (proyectiles, explosiones, marcas en el suelo) y los jefes grandes se siguen dibujando encima de la escena; las unidades normales ya no. Probado el 25-12 meter los efectos en la escena: salen rectángulos grises, deshecho.
 - Las partes semitransparentes de una fachada no tapan a los enemigos: solo las opacas.
@@ -55,7 +66,9 @@ Media del fotograma según el registro, sin capturas, salvo donde se dice.
 1. ⬜ Que el usuario lo juegue a mano y diga si el combate se siente como el original: con eso se cierran los hitos 4 a 9.
 2. ⬜ Stage02 (54 fps): leer por adelantado los vídeos del jefe. Los demás medidos el 25-12 van a 56-58 fps.
 3. ⬜ Ramas opcionales, la Recursión entera y los retos del Sandbox en la consola.
-4. ⬜ Decidir con el usuario qué se publica y con qué versión.
+4. ⬜ Ver en la consola las letras de la Vita y el duelo final a 960×544.
+5. ⬜ Conversión de los datos dentro del VPK.
+6. ⬜ Decidir con el usuario qué se publica y con qué versión.
 
 ## Qué hace cada uno
 - **La IA:** código, convertidores y pruebas en PC, Vita3K y Vita con capturas y registro.

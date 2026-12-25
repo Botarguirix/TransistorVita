@@ -176,7 +176,8 @@ static int sceCtrlPeekBufferPositive(int, SceCtrlData* c, int) {
     if (k[SDL_SCANCODE_LEFT]) lx = 0; if (k[SDL_SCANCODE_RIGHT]) lx = 255; if (k[SDL_SCANCODE_UP]) ly = 0; if (k[SDL_SCANCODE_DOWN]) ly = 255;
     if (k[SDL_SCANCODE_Z]) b |= SCE_CTRL_CROSS; if (k[SDL_SCANCODE_X]) b |= SCE_CTRL_CIRCLE; if (k[SDL_SCANCODE_A]) b |= SCE_CTRL_SQUARE;
     if (k[SDL_SCANCODE_S]) b |= SCE_CTRL_TRIANGLE; if (k[SDL_SCANCODE_Q]) b |= SCE_CTRL_LTRIGGER; if (k[SDL_SCANCODE_W]) b |= SCE_CTRL_RTRIGGER;
-    if (k[SDL_SCANCODE_RETURN]) b |= SCE_CTRL_START;            // START abre el menu MODS; cerrar la ventana sale (pcSalir) if (k[SDL_SCANCODE_BACKSPACE]) b |= SCE_CTRL_SELECT;
+    if (k[SDL_SCANCODE_RETURN]) b |= SCE_CTRL_START;
+    if (k[SDL_SCANCODE_BACKSPACE]) b |= SCE_CTRL_SELECT;      // SELECT abre el menu MODS; cerrar la ventana sale (pcSalir)
     for (int i = 0; i < SDL_NumJoysticks(); i++) if (SDL_GameController* g = SDL_GameControllerFromInstanceID(SDL_JoystickGetDeviceInstanceID(i))) {
         static const struct { SDL_GameControllerButton s; unsigned v; } m[] = {{SDL_CONTROLLER_BUTTON_A, SCE_CTRL_CROSS}, {SDL_CONTROLLER_BUTTON_B, SCE_CTRL_CIRCLE},
             {SDL_CONTROLLER_BUTTON_X, SCE_CTRL_SQUARE}, {SDL_CONTROLLER_BUTTON_Y, SCE_CTRL_TRIANGLE}, {SDL_CONTROLLER_BUTTON_LEFTSHOULDER, SCE_CTRL_LTRIGGER},
