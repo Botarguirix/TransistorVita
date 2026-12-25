@@ -23,7 +23,7 @@ Criterio para cerrar un hito: visto en la Vita (capturas y registro), a 60 fps, 
 | 9 | **Historia completa**: todos los mapas, jefes, duelo final, créditos y paso a Recursión | ✅ con el piloto en la .79; ⚠️ falta jugarla a mano. Sin recorrer: ramas opcionales y la Recursión entera |
 | 10 | **Combate completo**: las 16 funciones, mejoras, pasivas, memoria, sobrecarga (se pierden funciones), limitadores | 🖥️ 25-12: cada mejora y pasiva comprobada en PC (autoprueba `PRUEBAMEJ`); falta usarlas jugando en la consola |
 | 11 | **Recursión y Sandbox**: enemigos sorteados y los seis retos | 🖥️ 25-12: la Recursión entera pasa en PC en diez tramos, sin errores; los seis retos llegan a su final (derribando a los enemigos con `GANA`; el piloto no los gana todos jugando) |
-| 12 | **Acabado visual y sonido** | 🖥️ enemigos tapados por las fachadas, desenfoque radial, luces y capas que cambian los guiones; ver «Límites conocidos» |
+| 12 | **Acabado visual y sonido** | 🖥️ enemigos tapados por las fachadas, desenfoque radial, luces y capas que cambian los guiones; 25-12: partículas flotantes que faltaban en cinco mapas. Quedan los «Límites conocidos»; el sonido no lo ha oído nadie |
 | 13 | Todo en Vita3K | ✅ 25-12: los 31 mapas, unos dos minutos cada uno con el piloto, sin errores de guion ni cierres; como mucho 100,7 de 112 MB; 16,7-18,8 ms de media |
 | 14 | **Todo en la Vita** a 60 fps | 🔶 historia recorrida; ver «Rendimiento en la Vita» |
 
@@ -44,7 +44,7 @@ Media del fotograma según el registro, sin capturas, salvo donde se dice.
 - Arreglado: los enemigos de apoyo y el piloto repasaban en cada fotograma las miles de cosas del mapa; los choques calculan sus ejes una sola vez.
 
 ## Límites conocidos
-- Los efectos sueltos (proyectiles, explosiones, marcas en el suelo) y los jefes grandes se siguen dibujando encima de la escena; las unidades normales ya no.
+- Los efectos sueltos (proyectiles, explosiones, marcas en el suelo) y los jefes grandes se siguen dibujando encima de la escena; las unidades normales ya no. Probado el 25-12 meter los efectos en la escena: salen rectángulos grises, deshecho.
 - Las partes semitransparentes de una fachada no tapan a los enemigos: solo las opacas.
 - Sin el desenfoque de fondo (bokeh) del original.
 - Lo que no sale de los datos del juego va marcado `APROXIMADO` en el código.
@@ -53,9 +53,10 @@ Media del fotograma según el registro, sin capturas, salvo donde se dice.
 
 ## Próximos pasos
 1. ⬜ Que el usuario lo juegue a mano y diga si el combate se siente como el original: con eso se cierran los hitos 4 a 9.
-2. ⬜ Volver a medir en la .79 los mapas que no llegaban a 60 (Goldwalk01, Stage01, Stage02, Doors01, Canals01, Monster01).
+2. ⬜ Stage02 (54 fps): leer por adelantado los vídeos del jefe. Los demás medidos el 25-12 van a 56-58 fps.
 3. ⬜ Ramas opcionales, la Recursión entera y los retos del Sandbox en la consola.
 4. ⬜ Decidir con el usuario qué se publica y con qué versión.
+5. ⬜ Copiar a la .79 los `fx.bin` nuevos de Goldwalk01, ReturnToGoldwalk01, ReturnToStage01, Rooftops01 y Stage01 (25-12).
 
 ## Qué hace cada uno
 - **La IA:** código, convertidores y pruebas en PC, Vita3K y Vita con capturas y registro.
