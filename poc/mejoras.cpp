@@ -115,6 +115,7 @@ static void pruebaMejoras(V2 red);
 static void mejorasPaso(float dt, V2 red) {
 #ifndef __vita__
     static bool dentro = false; if (!dentro) { dentro = true; pruebaMejoras(red); dentro = false; }
+    { static const float cada = getenv("GANA") ? atof(getenv("GANA")) : 0; static float tg = 0; if (cada > 0 && (tg += dt) > cada) { tg = 0; PARA_VIVOS(int, c) if ((blanco(c) && !aliada(c)) || obsViva(c)) danaCallado(c, 1e6f, "Snipe"); } }      // GANA=s: cada s segundos cae todo lo que se puede golpear, para ver el final de los retos
 #endif
     for (float* c : {&cEscudo, &cReplica, &cCopia}) if (*c > 0) *c -= dt;
     if (ocultaLuego && fase != F_EJECUTA) { ocultaLuego = false; if (redOculta < 2) redOculta = 2; }
