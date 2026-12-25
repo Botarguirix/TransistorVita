@@ -39,6 +39,7 @@ Media del fotograma según el registro, sin capturas, salvo donde se dice.
 
 - Welcome01, Cycle01, Flashback01 y Boat01 iban a 60; Stage01, Stage02, Doors01 y Sandbox01, a 56–59, y Goldwalk01 a 46 (todos con la versión anterior, sin volver a medir).
 - **24-12-2026, con la versión de ese día** (100-200 s por mapa, el piloto jugando desde la entrada): Canals01 58 fps, Stage01 57, Goldwalk01, Doors01 y Monster01 56, Stage02 54. Sin errores de guion. Quedan tirones sueltos de 0,3 a 0,6 s, causa sin mirar.
+- **25-12-2026** (100 s por mapa): Canals01 58 fps, Goldwalk01 57, Stage01, Doors01 y Monster01 56, Stage02 54. Sin errores de guion; como mucho 99,2 de 112 MB. Los tirones de Stage02 (hasta 0,2 s) son lecturas de la tarjeta: los vídeos del jefe se leen imagen a imagen (haría falta leer por adelantado).
 - Memoria: 100,1 de 112 MB como mucho en los cuatro mapas de la tabla.
 - Arreglado: los enemigos de apoyo y el piloto repasaban en cada fotograma las miles de cosas del mapa; los choques calculan sus ejes una sola vez.
 

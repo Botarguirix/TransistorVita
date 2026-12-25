@@ -686,11 +686,11 @@ int main() {
         else if (viaja) { float k = std::min(1.f, float(relojG - G.camT) / G.camDur); if (k >= 1) viaja = false; k = k * k * (3 - 2 * k); cam = {camDe.x + (meta.x - camDe.x) * k, camDe.y + (meta.y - camDe.y) * k}; }      // arranque y frenada suaves: APROXIMADO
         else cam = meta;
         V2 camQ = cam; { V2 s = sacudePaso(dt); cam.x += s.x; cam.y += s.y; }
-        flyPaso(dt, cam.x, cam.y, VW, VH); flyDibuja(cam.x, cam.y, 960 / VW);
+        CRONO("d.fly", flyPaso(dt, cam.x, cam.y, VW, VH); flyDibuja(cam.x, cam.y, 960 / VW));
         auto aPant = [&](float x, float y, float& sx, float& sy) { sx = 480 + (x - cam.x) * 960 / VW; sy = 272 + (y - cam.y) * 544 / VH; };
-        fxDibuja(lugar, aPant, 960 / VW, p); combateDibuja(aPant, 960 / VW); poderesDibuja(aPant, 960 / VW); funcionesDibuja(aPant, 960 / VW); royceDibuja(aPant, 960 / VW, dt); zonaDibuja(aPant, dt); turnoDibuja(aPant, 960 / VW, dt);
-        marcoDibuja(dt); if (!termAbierta && !mejoraPausa()) relojDibuja(), usoDibuja(aPant, 960 / VW, dt, !G.sinMando && (fase == F_NADA || fase == F_PLANEA) && banderas["PlayerArmed"]); hudDibujaTodo(dt);
-        vidDibuja(1, dt); fxEnPantalla = true; fxDibuja(lugar, aPant, 960 / VW, p); fxEnPantalla = false; textosDibuja(aPant, 960 / VW, dt); termDibuja(dt); mejoraDibuja(dt); subtitulosDibuja(dt); finDibuja(dtMods); modsDibuja();
+        CRONO("d.fx", fxDibuja(lugar, aPant, 960 / VW, p)); CRONO("d.combate", combateDibuja(aPant, 960 / VW)); poderesDibuja(aPant, 960 / VW); funcionesDibuja(aPant, 960 / VW); royceDibuja(aPant, 960 / VW, dt); zonaDibuja(aPant, dt); turnoDibuja(aPant, 960 / VW, dt);
+        marcoDibuja(dt); if (!termAbierta && !mejoraPausa()) relojDibuja(), usoDibuja(aPant, 960 / VW, dt, !G.sinMando && (fase == F_NADA || fase == F_PLANEA) && banderas["PlayerArmed"]); CRONO("d.hud", hudDibujaTodo(dt));
+        CRONO("d.video", vidDibuja(1, dt)); fxEnPantalla = true; CRONO("d.fxpant", fxDibuja(lugar, aPant, 960 / VW, p)); fxEnPantalla = false; textosDibuja(aPant, 960 / VW, dt); termDibuja(dt); mejoraDibuja(dt); subtitulosDibuja(dt); finDibuja(dtMods); modsDibuja();      // d.*: lo que tarda cada parte de "preparar dibujo"
         // ficha de la cosa con CustomInfo mas cercana a Red (PlayerUI.SetupThing: nombre y lineas en SmallLetters); aspecto aproximado
         { int mejor = -1; float md = 260 * 260;
           for (auto& e : infoCosas) { if (e.second.empty() || e.first < 0 || !cosas[e.first].activa || infoApagada.count(e.first)) continue; V2 q = lugar(e.first); float d2 = (q.x - p.x) * (q.x - p.x) + (q.y - p.y) * (q.y - p.y); if (d2 < md) { md = d2; mejor = e.first; } }
