@@ -378,7 +378,7 @@ static int fGetClosestToPlayer(lua_State* l) {
 }
 static int fRumble(lua_State*) { return 0; }      // la Vita portatil no vibra
 static int fStartFlyers(lua_State* l) {
-    auto n = nombresDe(l); if (n.empty() || !flyTiene(n[0])) { pedidas["StartFlyers"]++; return 0; }
+    auto n = nombresDe(l); if (n.empty() || !flyTiene(n[0])) { pedidas["StartFlyers " + (n.empty() ? std::string("?") : n[0])]++; return 0; }
     traza(29, "StartFlyers %s", n[0].c_str()); conRetraso(l, [n] { for (auto& s : n) flyStart(s); }); return 0;
 }
 static int fStopFlyers(lua_State* l) { auto n = nombresDe(l); conRetraso(l, [n] { for (auto& s : n) flyStop(s); }); return 0; }

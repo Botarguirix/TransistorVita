@@ -254,7 +254,7 @@ for n in sorted(pedidas):
 FL = {}
 for x in ET.fromstring(open(C + '/Game/FlyerSettings.xml', encoding='utf-8-sig').read()).iter('FlyerSettings'): FL[x.get('Name')] = x
 flyers = []
-for n in sorted(set(re.findall(r'StartFlyers\s*\(\s*\{[^}]*Name\s*=\s*"([^"]+)"', gui))):
+for n in sorted(set(re.findall(r'StartFlyers\s*\(\s*\{[^}]*Name\s*=\s*"([^"]+)"', gui) + re.findall(r'sceneFlyers\s*=\s*"([^"]+)"', gui))):      # tambien los que van en la tabla de la escena (world_scripts)
     x = FL.get(n)
     if x is None: faltan.append('flyer ' + n); continue
     tex = []
