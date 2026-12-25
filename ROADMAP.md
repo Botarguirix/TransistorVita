@@ -21,8 +21,8 @@ Criterio para cerrar un hito: visto en la Vita (capturas y registro), a 60 fps, 
 | 7 | Welcome01 entero | 🔶 con el piloto en la Vita; falta jugarlo a mano · [HITO7](HITO7.md) |
 | 8 | Menú MODS, guardado, convertidor, icono y LiveArea | 🔶 instalado en la Vita; falta que el usuario instale desde cero · [HITO8](HITO8.md) |
 | 9 | **Historia completa**: todos los mapas, jefes, duelo final, créditos y paso a Recursión | ✅ con el piloto en la .79; ⚠️ falta jugarla a mano. Sin recorrer: ramas opcionales y la Recursión entera |
-| 10 | **Combate completo**: las 16 funciones, mejoras, pasivas, memoria, sobrecarga (se pierden funciones), limitadores | 🖥️ visto en partidas de prueba. 24-12: las mejoras ya actúan también en Flood(), Switch(), Void() y Help(), y Mask() con Blink(); el efecto de cada mejora, sin comprobar uno a uno |
-| 11 | **Recursión y Sandbox**: enemigos sorteados y los seis retos | 🖥️ el piloto gana el de supervivencia y pasa oleadas del sin fin; los demás se juegan sin errores, pero no los ha ganado |
+| 10 | **Combate completo**: las 16 funciones, mejoras, pasivas, memoria, sobrecarga (se pierden funciones), limitadores | 🖥️ 25-12: cada mejora y pasiva comprobada en PC (autoprueba `PRUEBAMEJ`); falta usarlas jugando en la consola |
+| 11 | **Recursión y Sandbox**: enemigos sorteados y los seis retos | 🖥️ 25-12: la Recursión entera pasa en PC en diez tramos, sin errores; los seis retos llegan a su final (derribando a los enemigos con `GANA`; el piloto no los gana todos jugando) |
 | 12 | **Acabado visual y sonido** | 🖥️ enemigos tapados por las fachadas, desenfoque radial, luces y capas que cambian los guiones; ver «Límites conocidos» |
 | 13 | Todo en Vita3K | 🔶 comprobados Welcome01 y la primera pelea de Goldwalk01; otros mapas, solo con versiones anteriores |
 | 14 | **Todo en la Vita** a 60 fps | 🔶 historia recorrida; ver «Rendimiento en la Vita» |
