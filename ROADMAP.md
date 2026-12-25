@@ -56,7 +56,6 @@ Media del fotograma según el registro, sin capturas, salvo donde se dice.
 2. ⬜ Stage02 (54 fps): leer por adelantado los vídeos del jefe. Los demás medidos el 25-12 van a 56-58 fps.
 3. ⬜ Ramas opcionales, la Recursión entera y los retos del Sandbox en la consola.
 4. ⬜ Decidir con el usuario qué se publica y con qué versión.
-5. ⬜ Copiar a la .79 los `fx.bin` nuevos de Goldwalk01, ReturnToGoldwalk01, ReturnToStage01, Rooftops01 y Stage01 (25-12).
 
 ## Qué hace cada uno
 - **La IA:** código, convertidores y pruebas en PC, Vita3K y Vita con capturas y registro.
