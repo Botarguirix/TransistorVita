@@ -24,7 +24,7 @@ Criterio para cerrar un hito: visto en la Vita (capturas y registro), a 60 fps, 
 | 10 | **Combate completo**: las 16 funciones, mejoras, pasivas, memoria, sobrecarga (se pierden funciones), limitadores | 🖥️ 25-12: cada mejora y pasiva comprobada en PC (autoprueba `PRUEBAMEJ`); falta usarlas jugando en la consola |
 | 11 | **Recursión y Sandbox**: enemigos sorteados y los seis retos | 🖥️ 25-12: la Recursión entera pasa en PC en diez tramos, sin errores; los seis retos llegan a su final (derribando a los enemigos con `GANA`; el piloto no los gana todos jugando) |
 | 12 | **Acabado visual y sonido** | 🖥️ enemigos tapados por las fachadas, desenfoque radial, luces y capas que cambian los guiones; ver «Límites conocidos» |
-| 13 | Todo en Vita3K | 🔶 comprobados Welcome01 y la primera pelea de Goldwalk01; otros mapas, solo con versiones anteriores |
+| 13 | Todo en Vita3K | ✅ 25-12: los 31 mapas, unos dos minutos cada uno con el piloto, sin errores de guion ni cierres; como mucho 100,7 de 112 MB; 16,7-18,8 ms de media |
 | 14 | **Todo en la Vita** a 60 fps | 🔶 historia recorrida; ver «Rendimiento en la Vita» |
 
 ## Rendimiento en la Vita (.79, 23-12-2026)
